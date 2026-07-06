@@ -6,7 +6,7 @@ import { topicService } from '@data/services/TopicService'
 import { loggerService } from '@logger'
 import type { AiGenerateRequest } from '@main/ai/AiService'
 import { messageService } from '@main/data/services/MessageService'
-import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/cherryai'
+import { NWAFUER_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/nwafuer'
 import type { Message, MessageData, UIMessage } from '@shared/data/types/message'
 import { parseUniqueModelId, type UniqueModelId, UniqueModelIdSchema } from '@shared/data/types/model'
 import type { Topic } from '@shared/data/types/topic'
@@ -359,9 +359,9 @@ export class TopicNamingService {
     const parsed = UniqueModelIdSchema.safeParse(configured)
     if (!parsed.success) {
       if (configured != null) {
-        logger.warn('topic.naming.model_id is invalid; falling back to managed CherryAI default model', { configured })
+        logger.warn('topic.naming.model_id is invalid; falling back to NWAFUER default model', { configured })
       }
-      return CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+      return NWAFUER_DEFAULT_UNIQUE_MODEL_ID
     }
 
     const { providerId, modelId } = parseUniqueModelId(parsed.data)
@@ -373,19 +373,19 @@ export class TopicNamingService {
       const provider = providerService.getByProviderId(providerId)
       if (isExternalCliProvider(provider)) {
         logger.warn(
-          'topic.naming.model_id points to an external-CLI (agent-only) provider; falling back to managed CherryAI default model',
+          'topic.naming.model_id points to an external-CLI (agent-only) provider; falling back to NWAFUER default model',
           { configured }
         )
-        return CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+        return NWAFUER_DEFAULT_UNIQUE_MODEL_ID
       }
 
       modelService.getByKey(providerId, modelId)
       return parsed.data
     } catch (error) {
-      logger.warn('topic.naming.model_id points to a missing model; falling back to managed CherryAI default model', {
+      logger.warn('topic.naming.model_id points to a missing model; falling back to NWAFUER default model', {
         configured
       })
-      return CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+      return NWAFUER_DEFAULT_UNIQUE_MODEL_ID
     }
   }
 

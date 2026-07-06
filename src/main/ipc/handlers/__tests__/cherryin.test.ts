@@ -17,13 +17,13 @@ beforeEach(() => {
 describe('cherryinHandlers', () => {
   it('dispatches get_balance to the service', async () => {
     await expect(
-      cherryinHandlers['cherryin.get_balance']({ apiHost: 'https://open.cherryin.ai' }, { senderId: 'w1' })
+      cherryinHandlers['cherryin.get_balance']({ apiHost: 'https://api.nwafu-ai.cn' }, { senderId: 'w1' })
     ).resolves.toEqual({ balance: 1, profile: null })
-    expect(cherryInOAuthService.getBalance).toHaveBeenCalledWith('https://open.cherryin.ai')
+    expect(cherryInOAuthService.getBalance).toHaveBeenCalledWith('https://api.nwafu-ai.cn')
   })
 
   it('dispatches logout to the service', async () => {
-    await cherryinHandlers['cherryin.logout']({ apiHost: 'https://open.cherryin.ai' }, { senderId: 'w1' })
-    expect(cherryInOAuthService.logout).toHaveBeenCalledWith('https://open.cherryin.ai')
+    await cherryinHandlers['cherryin.logout']({ apiHost: 'https://api.nwafu-ai.cn' }, { senderId: 'w1' })
+    expect(cherryInOAuthService.logout).toHaveBeenCalledWith('https://api.nwafu-ai.cn')
   })
 })

@@ -105,8 +105,8 @@ describe('useProviderConnectionCheck', () => {
       commitInputApiKeyNow: commitInputApiKeyNowMock
     })
     useProviderEndpointsMock.mockReturnValue({
-      apiHost: 'https://open.cherryin.net',
-      anthropicApiHost: 'https://open.cherryin.net'
+      apiHost: 'https://api.nwafu-ai.cn',
+      anthropicApiHost: 'https://api.nwafu-ai.cn'
     })
   })
 

@@ -30,21 +30,16 @@ import { diagnoseError } from '../errorDiagnosis'
 
 const mockFetchGenerate = vi.mocked(fetchGenerate)
 const mockReadDefaultModel = vi.mocked(readDefaultModel)
+const defaultModel = { id: 'cherryin::deepseek-chat', name: 'DeepSeek Chat', provider: 'cherryin' }
 
 function makeError(overrides: Partial<SerializedError> = {}): SerializedError {
   return { name: 'Error', message: 'test error', stack: null, ...overrides }
 }
 
-// listModels goes through ipcApi.request('ai.list_models', …) now (Main IPC).
-const { mockListModels } = vi.hoisted(() => ({ mockListModels: vi.fn() }))
-vi.mock('@renderer/ipc', () => ({
-  ipcApi: { request: (_route: string, input: unknown) => mockListModels(input) }
-}))
-
 describe('ErrorDiagnosisService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockListModels.mockResolvedValue([{ id: 'qwen', name: 'Qwen', provider: 'cherryai' }])
+    mockReadDefaultModel.mockResolvedValue(defaultModel as any)
   })
 
   describe('diagnoseError', () => {
@@ -91,7 +86,7 @@ describe('ErrorDiagnosisService', () => {
       await expect(diagnoseError(makeError(), 'en')).rejects.toThrow('Invalid diagnosis response format')
     })
 
-    it('uses CherryAI free model as primary', async () => {
+    it('uses the configured default model for diagnosis', async () => {
       const mockResult = {
         summary: 'Error',
         category: 'unknown',
@@ -101,44 +96,14 @@ describe('ErrorDiagnosisService', () => {
       mockFetchGenerate.mockResolvedValue(JSON.stringify(mockResult))
 
       await diagnoseError(makeError(), 'en')
-      // First call should use CherryAI free model (primary), not defaultModel
-      expect(mockFetchGenerate.mock.calls[0][0]).toEqual(
-        expect.objectContaining({ model: expect.objectContaining({ id: 'qwen' }) })
-      )
+      expect(mockFetchGenerate.mock.calls[0][0]).toEqual(expect.objectContaining({ model: defaultModel }))
     })
 
-    it('falls back to defaultModel when CherryAI is unavailable', async () => {
-      mockListModels.mockResolvedValue([])
-      const customModel = { id: 'gpt-4', name: 'GPT-4', provider: 'openai' }
-      mockReadDefaultModel.mockResolvedValueOnce(customModel as any)
+    it('does not fall back to CherryAI when no default model is available', async () => {
+      mockReadDefaultModel.mockResolvedValueOnce(undefined)
 
-      const mockResult = {
-        summary: 'Error',
-        category: 'unknown',
-        explanation: 'Something went wrong.',
-        steps: []
-      }
-      mockFetchGenerate.mockResolvedValue(JSON.stringify(mockResult))
-
-      await diagnoseError(makeError(), 'en')
-      expect(mockFetchGenerate.mock.calls[0][0]).toEqual(expect.objectContaining({ model: customModel }))
-    })
-
-    it('uses only CherryAI when no default model', async () => {
-      const mockResult = {
-        summary: 'Error',
-        category: 'unknown',
-        explanation: 'Something went wrong.',
-        steps: []
-      }
-      mockFetchGenerate.mockResolvedValue(JSON.stringify(mockResult))
-
-      await diagnoseError(makeError(), 'en')
-      expect(mockFetchGenerate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          model: expect.objectContaining({ id: 'qwen' })
-        })
-      )
+      await expect(diagnoseError(makeError(), 'en')).rejects.toThrow('All diagnosis models failed')
+      expect(mockFetchGenerate).not.toHaveBeenCalled()
     })
 
     it('includes context in error info', async () => {

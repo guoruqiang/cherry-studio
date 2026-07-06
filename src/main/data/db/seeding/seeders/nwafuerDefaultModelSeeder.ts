@@ -7,21 +7,21 @@ import { providerService } from '@data/services/ProviderService'
 import { insertManyWithOrderKey } from '@data/services/utils/orderKey'
 import { loggerService } from '@logger'
 import {
-  CHERRYAI_API_BASE_URL,
-  CHERRYAI_DEFAULT_MODEL_GROUP,
-  CHERRYAI_DEFAULT_MODEL_ID,
-  CHERRYAI_DEFAULT_MODEL_NAME,
-  CHERRYAI_DEFAULT_UNIQUE_MODEL_ID,
-  CHERRYAI_PROVIDER_ID,
-  CHERRYAI_PROVIDER_NAME
-} from '@shared/data/presets/cherryai'
+  NWAFUER_API_BASE_URL,
+  NWAFUER_DEFAULT_MODEL_GROUP,
+  NWAFUER_DEFAULT_MODEL_ID,
+  NWAFUER_DEFAULT_MODEL_NAME,
+  NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
+  NWAFUER_PROVIDER_ID,
+  NWAFUER_PROVIDER_NAME
+} from '@shared/data/presets/nwafuer'
 import type { ModelCapability } from '@shared/data/types/model'
 import { and, eq } from 'drizzle-orm'
 
 import type { DbType, ISeeder } from '../../types'
 import { hashObject } from '../hashObject'
 
-const logger = loggerService.withContext('CherryAiDefaultModelSeeder')
+const logger = loggerService.withContext('NwafuerDefaultModelSeeder')
 
 const DEFAULT_MODEL_PREFERENCE_SCOPE = 'default' as const
 export const DEFAULT_MODEL_PREFERENCE_KEYS = [
@@ -32,22 +32,31 @@ export const DEFAULT_MODEL_PREFERENCE_KEYS = [
 ] as const
 
 type TxLike = Pick<DbType, 'select' | 'insert' | 'update'>
-type CherryAiProviderRow = Omit<InsertUserProviderRow, 'orderKey'>
-type CherryAiDefaultModelRow = Omit<InsertUserModelRow, 'orderKey'>
+type NwafuerProviderRow = Omit<InsertUserProviderRow, 'orderKey'>
+type NwafuerDefaultModelRow = Omit<InsertUserModelRow, 'orderKey'>
 type DefaultModelPreferenceRow = {
   scope: typeof DEFAULT_MODEL_PREFERENCE_SCOPE
   key: (typeof DEFAULT_MODEL_PREFERENCE_KEYS)[number]
-  value: typeof CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+  value: typeof NWAFUER_DEFAULT_UNIQUE_MODEL_ID
 }
 
-function createCherryAiProviderRow(): CherryAiProviderRow {
+function createNwafuerProviderRow(): NwafuerProviderRow {
   return {
-    providerId: CHERRYAI_PROVIDER_ID,
-    presetProviderId: CHERRYAI_PROVIDER_ID,
-    name: CHERRYAI_PROVIDER_NAME,
+    providerId: NWAFUER_PROVIDER_ID,
+    presetProviderId: NWAFUER_PROVIDER_ID,
+    name: NWAFUER_PROVIDER_NAME,
     endpointConfigs: {
+      [ENDPOINT_TYPE.ANTHROPIC_MESSAGES]: {
+        adapterFamily: 'cherryin',
+        baseUrl: NWAFUER_API_BASE_URL
+      },
       [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: {
-        baseUrl: CHERRYAI_API_BASE_URL
+        adapterFamily: 'cherryin',
+        baseUrl: NWAFUER_API_BASE_URL
+      },
+      [ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT]: {
+        adapterFamily: 'cherryin',
+        baseUrl: NWAFUER_API_BASE_URL
       }
     },
     defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
@@ -58,15 +67,15 @@ function createCherryAiProviderRow(): CherryAiProviderRow {
   }
 }
 
-function createCherryAiDefaultModelRow(): CherryAiDefaultModelRow {
+function createNwafuerDefaultModelRow(): NwafuerDefaultModelRow {
   return {
-    id: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID,
-    providerId: CHERRYAI_PROVIDER_ID,
-    modelId: CHERRYAI_DEFAULT_MODEL_ID,
-    presetModelId: null,
-    name: CHERRYAI_DEFAULT_MODEL_NAME,
+    id: NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
+    providerId: NWAFUER_PROVIDER_ID,
+    modelId: NWAFUER_DEFAULT_MODEL_ID,
+    presetModelId: NWAFUER_DEFAULT_MODEL_ID,
+    name: NWAFUER_DEFAULT_MODEL_NAME,
     description: null,
-    group: CHERRYAI_DEFAULT_MODEL_GROUP,
+    group: NWAFUER_DEFAULT_MODEL_GROUP,
     capabilities: [] as ModelCapability[],
     inputModalities: null,
     outputModalities: null,
@@ -87,26 +96,26 @@ function createCherryAiDefaultModelRow(): CherryAiDefaultModelRow {
   }
 }
 
-// Exported solely for v1->v2 migration reuse; make private when migration support is dropped.
-export function ensureCherryAiDefaultProviderAndModelTx(tx: TxLike): void {
-  const insertedProviderCount = providerService.batchUpsertTx(tx, [createCherryAiProviderRow()])
+// Exported for v1->v2 migration reuse; make private when migration support is dropped.
+export function ensureNwafuerDefaultProviderAndModelTx(tx: TxLike): void {
+  const insertedProviderCount = providerService.batchUpsertTx(tx, [createNwafuerProviderRow()])
   if (insertedProviderCount > 0) {
-    logger.warn('Self-healed missing CherryAI default provider', { providerId: CHERRYAI_PROVIDER_ID })
+    logger.warn('Self-healed missing NWAFUER default provider', { providerId: NWAFUER_PROVIDER_ID })
   }
 
   const [existing] = tx
     .select({ id: userModelTable.id })
     .from(userModelTable)
-    .where(eq(userModelTable.id, CHERRYAI_DEFAULT_UNIQUE_MODEL_ID))
+    .where(eq(userModelTable.id, NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
     .limit(1)
     .all()
 
   if (existing) return
 
-  logger.warn('Self-healed missing CherryAI default model', { modelId: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID })
-  insertManyWithOrderKey(tx, userModelTable, [createCherryAiDefaultModelRow()], {
+  logger.warn('Self-healed missing NWAFUER default model', { modelId: NWAFUER_DEFAULT_UNIQUE_MODEL_ID })
+  insertManyWithOrderKey(tx, userModelTable, [createNwafuerDefaultModelRow()], {
     pkColumn: userModelTable.id,
-    scope: eq(userModelTable.providerId, CHERRYAI_PROVIDER_ID)
+    scope: eq(userModelTable.providerId, NWAFUER_PROVIDER_ID)
   })
 }
 
@@ -114,7 +123,7 @@ function createDefaultModelPreferenceRows(): DefaultModelPreferenceRow[] {
   return DEFAULT_MODEL_PREFERENCE_KEYS.map((key) => ({
     scope: DEFAULT_MODEL_PREFERENCE_SCOPE,
     key,
-    value: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+    value: NWAFUER_DEFAULT_UNIQUE_MODEL_ID
   }))
 }
 
@@ -140,25 +149,25 @@ function ensureDefaultModelPreferencesTx(tx: TxLike): void {
   }
 }
 
-function ensureCherryAiDefaultModelSetupTx(tx: TxLike): void {
-  ensureCherryAiDefaultProviderAndModelTx(tx)
+function ensureNwafuerDefaultModelSetupTx(tx: TxLike): void {
+  ensureNwafuerDefaultProviderAndModelTx(tx)
   ensureDefaultModelPreferencesTx(tx)
 }
 
-export class CherryAiDefaultModelSeeder implements ISeeder {
-  readonly name = 'cherryaiDefaultModel'
-  readonly description = 'Ensure CherryAI default provider, model, and default model preferences'
+export class NwafuerDefaultModelSeeder implements ISeeder {
+  readonly name = 'nwafuerDefaultModel'
+  readonly description = 'Ensure NWAFUER default provider, model, and default model preferences'
   readonly version: string
 
   constructor() {
     this.version = hashObject({
-      provider: createCherryAiProviderRow(),
-      model: createCherryAiDefaultModelRow(),
+      provider: createNwafuerProviderRow(),
+      model: createNwafuerDefaultModelRow(),
       preferences: createDefaultModelPreferenceRows()
     })
   }
 
   run(db: DbType): void {
-    db.transaction((tx) => ensureCherryAiDefaultModelSetupTx(tx))
+    db.transaction((tx) => ensureNwafuerDefaultModelSetupTx(tx))
   }
 }

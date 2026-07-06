@@ -2667,6 +2667,10 @@
       "providerId": "cerebras"
     },
     {
+      "modelId": "deepseek-chat",
+      "providerId": "cherryin"
+    },
+    {
       "modelId": "claude-fable-5",
       "providerId": "claude-code"
     },
@@ -19876,5 +19880,5 @@
       "providerId": "zhipu"
     }
   ],
-  "version": "18d91a1d8c8707c9"
+  "version": "beac0acd73e3373b"
 }

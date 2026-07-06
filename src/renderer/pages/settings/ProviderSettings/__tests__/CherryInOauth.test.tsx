@@ -79,14 +79,14 @@ describe('CherryInOauth', () => {
     render(<CherryInOauth providerId="cherryin" />)
 
     await waitFor(() => {
-      expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.get_balance', { apiHost: 'https://open.cherryin.ai' })
+      expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.get_balance', { apiHost: 'https://api.nwafu-ai.cn' })
     })
 
     expect(screen.getByText('Siin')).toBeInTheDocument()
     expect(screen.getByText('siin@gmail.com')).toBeInTheDocument()
     expect(screen.getByText('Pro')).toBeInTheDocument()
     expect(screen.getByText('$128.50')).toBeInTheDocument()
-    expect(screen.getByText(/open\.cherryin\.ai/)).toBeInTheDocument()
+    expect(screen.getByText(/gpt\.nwafu-ai\.cn/)).toBeInTheDocument()
   })
 
   it('keeps balance fetch failures quiet and shows the empty balance state', async () => {
@@ -112,7 +112,7 @@ describe('CherryInOauth', () => {
     render(<CherryInOauth providerId="cherryin" />)
 
     await waitFor(() => {
-      expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.get_balance', { apiHost: 'https://open.cherryin.ai' })
+      expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.get_balance', { apiHost: 'https://api.nwafu-ai.cn' })
     })
     expect(window.toast.error).not.toHaveBeenCalled()
     expect(screen.getByText('-')).toBeInTheDocument()
@@ -172,7 +172,7 @@ describe('CherryInOauth', () => {
       await options.onOk()
     })
 
-    expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.logout', { apiHost: 'https://open.cherryin.ai' })
+    expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.logout', { apiHost: 'https://api.nwafu-ai.cn' })
     expect(ipcApiRequestMock).toHaveBeenCalledWith('oauth.has_token', { providerId: 'cherryin' })
     expect(deleteApiKey).toHaveBeenCalledTimes(2)
     expect(deleteApiKey).toHaveBeenNthCalledWith(1, 'oauth-1')

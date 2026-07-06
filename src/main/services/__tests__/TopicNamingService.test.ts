@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/cherryai'
+import { NWAFUER_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/nwafuer'
 import { MockMainCacheServiceUtils } from '@test-mocks/main/CacheService'
 import { MockMainPreferenceServiceUtils } from '@test-mocks/main/PreferenceService'
 import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
@@ -138,7 +138,7 @@ describe('TopicNamingService', () => {
     })
   })
 
-  it('falls back to the managed CherryAI default when topic naming model preference is empty', async () => {
+  it('falls back to the NWAFUER default when topic naming model preference is empty', async () => {
     MockMainPreferenceServiceUtils.setPreferenceValue('topic.naming.model_id', null)
 
     await createService().maybeRenameFromConversationSummary('topic-1', undefined, 'message-1', {
@@ -149,12 +149,12 @@ describe('TopicNamingService', () => {
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
         assistantId: undefined,
-        uniqueModelId: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+        uniqueModelId: NWAFUER_DEFAULT_UNIQUE_MODEL_ID
       })
     )
   })
 
-  it('falls back to the managed CherryAI default when topic naming model preference is invalid', async () => {
+  it('falls back to the NWAFUER default when topic naming model preference is invalid', async () => {
     MockMainPreferenceServiceUtils.setPreferenceValue('topic.naming.model_id', 'bad-value')
 
     await createService().maybeRenameFromConversationSummary('topic-1', undefined, 'message-1', {
@@ -164,16 +164,16 @@ describe('TopicNamingService', () => {
 
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
-        uniqueModelId: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+        uniqueModelId: NWAFUER_DEFAULT_UNIQUE_MODEL_ID
       })
     )
     expect(mockMainLoggerService.warn).toHaveBeenCalledWith(
-      'topic.naming.model_id is invalid; falling back to managed CherryAI default model',
+      'topic.naming.model_id is invalid; falling back to NWAFUER default model',
       { configured: 'bad-value' }
     )
   })
 
-  it('falls back to the managed CherryAI default when topic naming model no longer exists', async () => {
+  it('falls back to the NWAFUER default when topic naming model no longer exists', async () => {
     MockMainPreferenceServiceUtils.setPreferenceValue('topic.naming.model_id', 'ghost::missing')
     mocks.getModelByKey.mockImplementation(() => {
       throw new Error('missing model')
@@ -187,11 +187,11 @@ describe('TopicNamingService', () => {
     expect(mocks.getModelByKey).toHaveBeenCalledWith('ghost', 'missing')
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
-        uniqueModelId: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+        uniqueModelId: NWAFUER_DEFAULT_UNIQUE_MODEL_ID
       })
     )
     expect(mockMainLoggerService.warn).toHaveBeenCalledWith(
-      'topic.naming.model_id points to a missing model; falling back to managed CherryAI default model',
+      'topic.naming.model_id points to a missing model; falling back to NWAFUER default model',
       { configured: 'ghost::missing' }
     )
   })
@@ -529,11 +529,11 @@ describe('TopicNamingService', () => {
     expect(mocks.getModelByKey).not.toHaveBeenCalledWith('claude-code', 'haiku')
     expect(mocks.generateText).toHaveBeenCalledWith(
       expect.objectContaining({
-        uniqueModelId: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+        uniqueModelId: NWAFUER_DEFAULT_UNIQUE_MODEL_ID
       })
     )
     expect(mockMainLoggerService.warn).toHaveBeenCalledWith(
-      'topic.naming.model_id points to an external-CLI (agent-only) provider; falling back to managed CherryAI default model',
+      'topic.naming.model_id points to an external-CLI (agent-only) provider; falling back to NWAFUER default model',
       { configured: 'claude-code::haiku' }
     )
   })

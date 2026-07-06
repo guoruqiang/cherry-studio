@@ -5,8 +5,8 @@
   "description": "A powerful AI assistant for producer.",
   "desktopName": "CherryStudio.desktop",
   "main": "./out/main/main.js",
-  "author": "support@cherry-ai.com",
-  "homepage": "https://github.com/CherryHQ/cherry-studio",
+  "author": "guoruqiang",
+  "homepage": "https://github.com/guoruqiang/cherry-studio",
   "engines": {
     "node": ">=24.11.1 <24.16.0"
   },

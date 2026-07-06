@@ -20,6 +20,8 @@ import { app, Menu, shell } from 'electron'
 const appMenuCommands: CommandId[] = ['app.settings.open', 'app.zoom.in', 'app.zoom.out', 'app.zoom.reset']
 
 const appMenuShortcutCommands = new Set(appMenuCommands)
+const FORK_GITHUB_URL = 'https://github.com/guoruqiang/cherry-studio'
+const NWAFUER_WEBSITE_URL = 'https://gpt.nwafu-ai.cn'
 
 const getShortcutAccelerator = (command: CommandId): string | undefined => {
   const commandDefinition = findCommandDefinition(command)
@@ -153,28 +155,28 @@ export class AppMenuService extends BaseService {
             type: 'custom',
             label: appMenu.website,
             click: () => {
-              void shell.openExternal('https://cherry-ai.com')
+              void shell.openExternal(NWAFUER_WEBSITE_URL)
             }
           },
           {
             type: 'custom',
             label: appMenu.documentation,
             click: () => {
-              void shell.openExternal('https://cherry-ai.com/docs')
+              void shell.openExternal(NWAFUER_WEBSITE_URL)
             }
           },
           {
             type: 'custom',
             label: appMenu.feedback,
             click: () => {
-              void shell.openExternal('https://github.com/CherryHQ/cherry-studio/issues/new/choose')
+              void shell.openExternal(`${FORK_GITHUB_URL}/issues/new/choose`)
             }
           },
           {
             type: 'custom',
             label: appMenu.releases,
             click: () => {
-              void shell.openExternal('https://github.com/CherryHQ/cherry-studio/releases')
+              void shell.openExternal(`${FORK_GITHUB_URL}/releases`)
             }
           }
         ]

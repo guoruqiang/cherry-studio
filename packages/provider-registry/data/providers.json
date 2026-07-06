@@ -2,27 +2,31 @@
   "providers": [
     {
       "defaultChatEndpoint": "openai-chat-completions",
-      "description": "CherryIN - AI model provider",
+      "description": "NWAFUER - AI model provider",
       "endpointConfigs": {
         "anthropic-messages": {
           "adapterFamily": "cherryin",
-          "baseUrl": "https://open.cherryin.net"
+          "baseUrl": "https://api.nwafu-ai.cn"
+        },
+        "google-generate-content": {
+          "adapterFamily": "cherryin",
+          "baseUrl": "https://api.nwafu-ai.cn"
         },
         "openai-chat-completions": {
           "adapterFamily": "cherryin",
-          "baseUrl": "https://open.cherryin.net"
+          "baseUrl": "https://api.nwafu-ai.cn"
         }
       },
       "id": "cherryin",
       "metadata": {
         "website": {
-          "apiKey": "https://open.cherryin.ai/console/token",
-          "docs": "https://open.cherryin.ai",
-          "models": "https://open.cherryin.ai/pricing",
-          "official": "https://open.cherryin.ai"
+          "apiKey": "https://gpt.nwafu-ai.cn/console/token",
+          "docs": "https://gpt.nwafu-ai.cn",
+          "models": "https://gpt.nwafu-ai.cn/pricing",
+          "official": "https://gpt.nwafu-ai.cn"
         }
       },
-      "name": "CherryIN"
+      "name": "NWAFUER"
     },
     {
       "defaultChatEndpoint": "openai-chat-completions",
@@ -1452,5 +1456,5 @@
       "presetProviderId": "minimax"
     }
   ],
-  "version": "92482a2571d2ff1e"
+  "version": "a1ded3fe29380920"
 }

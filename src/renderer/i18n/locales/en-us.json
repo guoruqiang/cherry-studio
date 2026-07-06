@@ -4171,15 +4171,15 @@
     },
     "skip": "Skip",
     "toast": {
-      "connected": "Successfully connected to CherryIN"
+      "connected": "Successfully connected to NWAFUER"
     },
     "welcome": {
-      "login_cherryin": "Login with CherryIN",
+      "login_cherryin": "Login with NWAFUER",
       "or_continue_with": "OR CONTINUE WITH",
       "other_provider": "Choose Other Providers",
       "select_other_provider": "Select Other Provider",
       "setup_hint": "Please configure at least one provider for the best experience",
-      "subtitle": "Enjoy top-tier AI services with CherryIN",
+      "subtitle": "Enjoy top-tier AI services with NWAFUER",
       "title": "Welcome to Cherry Studio"
     }
   },
@@ -4688,7 +4688,7 @@
     "burncloud": "BurnCloud",
     "cerebras": "Cerebras AI",
     "cherryai": "CherryAI",
-    "cherryin": "CherryIN",
+    "cherryin": "NWAFUER",
     "claude-code": "Claude Code",
     "copilot": "GitHub Copilot",
     "dashscope": "Alibaba Cloud",
@@ -5292,7 +5292,13 @@
         "button": "Feedback",
         "title": "Feedback"
       },
+      "github": {
+        "button": "Open",
+        "title": "GitHub Repository"
+      },
       "label": "About & Feedback",
+      "manualUpdate": "Manual Update",
+      "manualUpdateTip": "Open the customized GitHub Releases page to download the latest version.",
       "releases": {
         "button": "Releases",
         "title": "Release Notes"
@@ -7082,13 +7088,13 @@
         "balance_error": "Failed to fetch balance",
         "button": "Login with {{provider}}",
         "cherryIn": {
-          "description": "Login to CherryIN using OAuth 2.0",
+          "description": "Login to NWAFUER using OAuth 2.0",
           "logged_in": "Logged in via OAuth",
-          "login_button": "Authorize with CherryIN",
+          "login_button": "Authorize with NWAFUER",
           "logout_button": "Logout",
           "not_logged_in": "Not logged in",
           "register_account": "Create account",
-          "service_attribution": "This service is provided by <link>open.cherryin.ai</link>",
+          "service_attribution": "This service is provided by <link>gpt.nwafu-ai.cn</link>",
           "tagline": "After you sign in, you can use all model services",
           "title": "OAuth Login",
           "use_api_key": "Use API key instead"

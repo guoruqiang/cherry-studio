@@ -445,6 +445,14 @@ function buildVertexConfig(ctx: BuilderContext): ProviderConfig<'google-vertex'>
   } as ProviderConfig<'google-vertex'>
 }
 
+function formatGeminiModelsBaseURL(baseURL: string): string {
+  const formattedBaseURL = formatApiHost(baseURL, true, 'v1beta')
+  if (!formattedBaseURL || formattedBaseURL.endsWith('/models')) {
+    return formattedBaseURL
+  }
+  return `${formattedBaseURL}/models`
+}
+
 function mapCherryinEndpointType(epType: string | undefined): CherryInProviderSettings['endpointType'] {
   if (!epType) return undefined
 
@@ -471,7 +479,7 @@ function buildCherryinConfig(ctx: BuilderContext): ProviderConfig {
   try {
     const cherryinProvider = providerService.getByProviderId(SystemProviderIds.cherryin)
     anthropicBaseURL = formatApiHost(cherryinProvider.endpointConfigs?.[ENDPOINT_TYPE.ANTHROPIC_MESSAGES]?.baseUrl)
-    geminiBaseURL = formatApiHost(getBaseUrl(cherryinProvider, ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT), true, 'v1beta')
+    geminiBaseURL = formatGeminiModelsBaseURL(getBaseUrl(cherryinProvider, ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT))
   } catch {
     // CherryIn provider may not exist
   }

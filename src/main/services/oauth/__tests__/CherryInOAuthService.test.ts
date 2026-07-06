@@ -76,7 +76,7 @@ describe('CherryInOAuthService', () => {
         })
       } as Response)
 
-    const result = await cherryInOAuthService.getBalance('https://open.cherryin.ai')
+    const result = await cherryInOAuthService.getBalance('https://api.nwafu-ai.cn')
 
     expect(result).toEqual({
       balance: 128.5,
@@ -93,10 +93,10 @@ describe('CherryInOAuthService', () => {
       'cherryin',
       expect.any(Function),
       expect.any(Function),
-      expect.objectContaining({ context: { apiHost: 'https://open.cherryin.ai' } })
+      expect.objectContaining({ context: { apiHost: 'https://api.nwafu-ai.cn' } })
     )
     expect(netMocks.fetch).toHaveBeenCalledWith(
-      'https://open.cherryin.ai/api/v1/oauth/balance',
+      'https://api.nwafu-ai.cn/api/v1/oauth/balance',
       expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer oauth-access' }) })
     )
   })
@@ -113,7 +113,7 @@ describe('CherryInOAuthService', () => {
         }) as Response
     } as Response)
 
-    await expect(cherryInOAuthService.getBalance('https://open.cherryin.ai')).rejects.toThrow(
+    await expect(cherryInOAuthService.getBalance('https://api.nwafu-ai.cn')).rejects.toThrow(
       'Failed to get balance: HTTP 401 Unauthorized from /api/v1/oauth/balance'
     )
 
@@ -139,10 +139,10 @@ describe('CherryInOAuthService', () => {
     runtimeMocks.getValidAccessToken.mockResolvedValue({ accessToken: 'oauth-access' })
     netMocks.fetch.mockResolvedValue({ ok: true, status: 200, statusText: 'OK' } as Response)
 
-    await cherryInOAuthService.logout('https://open.cherryin.ai')
+    await cherryInOAuthService.logout('https://api.nwafu-ai.cn')
 
     expect(netMocks.fetch).toHaveBeenCalledWith(
-      'https://open.cherryin.ai/oauth2/revoke',
+      'https://api.nwafu-ai.cn/oauth2/revoke',
       expect.objectContaining({ method: 'POST', body: 'token=oauth-access&token_type_hint=access_token' })
     )
     expect(runtimeMocks.logout).toHaveBeenCalledWith('cherryin')
@@ -153,7 +153,7 @@ describe('CherryInOAuthService', () => {
     // the remote revoke but still delegate the local clear.
     runtimeMocks.getValidAccessToken.mockRejectedValue(new OAuthTransientError('temporary, please retry'))
 
-    await cherryInOAuthService.logout('https://open.cherryin.ai')
+    await cherryInOAuthService.logout('https://api.nwafu-ai.cn')
 
     expect(netMocks.fetch).not.toHaveBeenCalled()
     expect(runtimeMocks.logout).toHaveBeenCalledWith('cherryin')

@@ -1,34 +1,34 @@
 import { Sortable } from '@cherrystudio/ui'
-import { usePreference } from '@data/hooks/usePreference'
 import { arrayMove } from '@dnd-kit/sortable'
 import { SIDEBAR_ICON_COMPONENTS } from '@renderer/components/app/sidebarIcons'
 import { CommandContextMenu, type CommandContextMenuExtraItem } from '@renderer/components/command'
-import App from '@renderer/components/MiniApp/MiniApp'
 import Scrollbar from '@renderer/components/Scrollbar'
 import { useLaunchpadAppOrder } from '@renderer/hooks/useLaunchpadAppOrder'
-import { useMiniApps } from '@renderer/hooks/useMiniApps'
 import { useSidebarFavorites } from '@renderer/hooks/useSidebarFavorites'
 import { getSidebarIconLabelKey } from '@renderer/i18n/label'
 import type { SidebarAppId } from '@renderer/utils/sidebar'
 import { getSidebarMenuPath, REQUIRED_SIDEBAR_FAVORITES } from '@renderer/utils/sidebar'
-import type { MiniApp as MiniAppType } from '@shared/data/types/miniApp'
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-const BASE_URL = 'https://www.cherry-ai.com/'
+const BASE_URL = 'https://gpt.nwafu-ai.cn/'
 
 const REQUIRED_SIDEBAR_FAVORITE_SET = new Set<SidebarAppId>(REQUIRED_SIDEBAR_FAVORITES)
 const LAUNCHPAD_GRID_CLASS = 'grid grid-cols-6 justify-items-center gap-2 px-2'
 const LAUNCHPAD_ITEM_CLASS = 'mx-auto w-[92px]'
 const SORTABLE_CONTENTS_STYLE = { display: 'contents' } as const
+const CUSTOM_LAUNCHPAD_APPS = new Set<SidebarAppId>([
+  'knowledge',
+  'translate',
+  'files',
+  'code_tools',
+  'notes',
+  'openclaw'
+])
 
-const APP_ICON_BACKGROUNDS: Record<SidebarAppId, string> = {
-  assistants: 'linear-gradient(135deg, #111827, #4B5563)',
-  agents: 'linear-gradient(135deg, #2563EB, #38BDF8)',
-  paintings: 'linear-gradient(135deg, #EC4899, #F472B6)',
+const APP_ICON_BACKGROUNDS: Partial<Record<SidebarAppId, string>> = {
   translate: 'linear-gradient(135deg, #06B6D4, #0EA5E9)',
-  mini_app: 'linear-gradient(135deg, #8B5CF6, #A855F7)',
   knowledge: 'linear-gradient(135deg, #10B981, #34D399)',
   files: 'linear-gradient(135deg, #F59E0B, #FBBF24)',
   code_tools: 'linear-gradient(135deg, #1F2937, #374151)',
@@ -39,8 +39,6 @@ const APP_ICON_BACKGROUNDS: Record<SidebarAppId, string> = {
 export default function LaunchpadPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [defaultPaintingProvider] = usePreference('feature.paintings.default_provider')
-  const { pinned, reorderMiniAppsByStatus } = useMiniApps()
   const { appFavorites, setAppPinned } = useSidebarFavorites()
   const { orderedAppIds, reorderApps } = useLaunchpadAppOrder()
   const suppressClickUntilRef = useRef(0)
@@ -86,15 +84,9 @@ export default function LaunchpadPage() {
     // Launchpad opens each app at its base entry (chat -> new conversation,
     // agents -> new session). Resuming the last-used instance is the sidebar's
     // job, not the launcher's.
-    const path = getSidebarMenuPath(favorite, defaultPaintingProvider)
+    const path = getSidebarMenuPath(favorite, '')
     if (!path) return
     void navigateToUrl(path)
-  }
-
-  const openMiniApp = (app: MiniAppType) => {
-    if (shouldSuppressLaunchClick(app.appId)) return
-
-    void navigateToUrl(`/app/mini-app/${app.appId}`)
   }
 
   const pinToSidebar = useCallback(
@@ -136,43 +128,22 @@ export default function LaunchpadPage() {
   const appMenuItems = useMemo(
     () =>
       orderedAppIds.flatMap((favorite) => {
+        if (!CUSTOM_LAUNCHPAD_APPS.has(favorite)) return []
         const Icon = SIDEBAR_ICON_COMPONENTS[favorite]
-        if (!Icon || !getSidebarMenuPath(favorite, defaultPaintingProvider)) return []
+        if (!Icon || !getSidebarMenuPath(favorite, '')) return []
 
         return [
           {
             id: favorite,
             icon: <Icon size={32} />,
             text: t(getSidebarIconLabelKey(favorite)),
-            bgColor: APP_ICON_BACKGROUNDS[favorite],
+            bgColor: APP_ICON_BACKGROUNDS[favorite] ?? 'linear-gradient(135deg, #334155, #64748B)',
             menuItems: getAppContextMenuItems(favorite)
           }
         ]
       }),
-    [defaultPaintingProvider, getAppContextMenuItems, orderedAppIds, t]
+    [getAppContextMenuItems, orderedAppIds, t]
   )
-
-  // Mini app tiles are ordered by their global `orderKey` (shared with the mini
-  // app settings page), independent of the sidebar favorites. Every pinned mini
-  // app is drag-sortable in one grid; reordering persists purely to `orderKey`.
-  const sortedMiniApps = useMemo(
-    () => [...pinned].sort((a, b) => (a.orderKey < b.orderKey ? -1 : a.orderKey > b.orderKey ? 1 : 0)),
-    [pinned]
-  )
-
-  // Hold the drop result in local optimistic state so the Sortable keeps the tile
-  // at its dropped slot while the async order-key write settles. Without this the
-  // tile snaps back to its old position for one render — before the reordered
-  // `/mini-apps` cache lands — and then jumps forward, a visible flashback. The
-  // resync preserves the reference only when the refreshed list contains the same
-  // objects in the same order; a rename/logo refresh with the same ids still adopts
-  // the fresh objects.
-  const [orderedMiniApps, setOrderedMiniApps] = useState(sortedMiniApps)
-  useEffect(() => {
-    setOrderedMiniApps((prev) => (sameMiniAppItems(prev, sortedMiniApps) ? prev : sortedMiniApps))
-  }, [sortedMiniApps])
-
-  const launchpadMiniAppsVisible = orderedMiniApps.length > 0
 
   const handleAppsSortEnd = useCallback(
     ({ oldIndex, newIndex }: { oldIndex: number; newIndex: number }) => {
@@ -180,17 +151,6 @@ export default function LaunchpadPage() {
       reorderApps(nextItems.map((item) => item.id))
     },
     [appMenuItems, reorderApps]
-  )
-
-  const handleMiniAppsSortEnd = useCallback(
-    ({ oldIndex, newIndex }: { oldIndex: number; newIndex: number }) => {
-      const nextItems = arrayMove(orderedMiniApps, oldIndex, newIndex)
-      setOrderedMiniApps(nextItems)
-      reorderMiniAppsByStatus('pinned', nextItems).catch(() => {
-        window.toast?.error(t('miniApp.reorder_failed'))
-      })
-    },
-    [orderedMiniApps, reorderMiniAppsByStatus, t]
   )
 
   const renderAppMenuItem = (item: (typeof appMenuItems)[number]) => (
@@ -211,14 +171,6 @@ export default function LaunchpadPage() {
         </span>
       </button>
     </CommandContextMenu>
-  )
-
-  const renderMiniAppItem = (app: MiniAppType) => (
-    <div
-      key={app.appId}
-      className={`${LAUNCHPAD_ITEM_CLASS} flex justify-center rounded-[8px] px-0 py-2 transition-transform duration-200 hover:scale-105 active:scale-95`}>
-      <App app={app} size={56} variant="launchpad" onOpen={openMiniApp} />
-    </div>
   )
 
   return (
@@ -243,38 +195,8 @@ export default function LaunchpadPage() {
               />
             </div>
           </section>
-
-          {launchpadMiniAppsVisible && (
-            <section className="flex flex-col gap-2">
-              <h2 className="m-0 px-9 py-0 font-semibold text-[14px] text-foreground opacity-80">
-                {t('launchpad.miniApps')}
-              </h2>
-              <div className={LAUNCHPAD_GRID_CLASS}>
-                <Sortable
-                  items={orderedMiniApps}
-                  itemKey="appId"
-                  layout="grid"
-                  listStyle={SORTABLE_CONTENTS_STYLE}
-                  onDragStart={handleSortableDragStart}
-                  onDragEnd={handleSortableDragSettled}
-                  onDragCancel={handleSortableDragSettled}
-                  onSortEnd={handleMiniAppsSortEnd}
-                  renderItem={(app) => renderMiniAppItem(app)}
-                />
-              </div>
-            </section>
-          )}
         </div>
       </Scrollbar>
     </div>
   )
-}
-
-/** Same pinned mini app objects in the same order. */
-function sameMiniAppItems(a: MiniAppType[], b: MiniAppType[]): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false
-  }
-  return true
 }

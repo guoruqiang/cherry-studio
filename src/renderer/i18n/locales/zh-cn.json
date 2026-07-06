@@ -4171,15 +4171,15 @@
     },
     "skip": "跳过引导",
     "toast": {
-      "connected": "成功连接 CherryIN"
+      "connected": "成功连接 NWAFUER"
     },
     "welcome": {
-      "login_cherryin": "登录 CherryIN",
+      "login_cherryin": "登录 NWAFUER",
       "or_continue_with": "或使用其他方式",
       "other_provider": "选择其他服务商",
       "select_other_provider": "选择其他服务商",
       "setup_hint": "请您先至少配置一个服务商，以获得最佳使用体验",
-      "subtitle": "使用 CherryIN 服务商可畅享顶级 AI 服务",
+      "subtitle": "使用 NWAFUER 服务商可畅享顶级 AI 服务",
       "title": "欢迎使用 Cherry Studio"
     }
   },
@@ -4688,7 +4688,7 @@
     "burncloud": "BurnCloud",
     "cerebras": "Cerebras AI",
     "cherryai": "CherryAI",
-    "cherryin": "CherryIN",
+    "cherryin": "NWAFUER",
     "claude-code": "Claude Code",
     "copilot": "GitHub Copilot",
     "dashscope": "阿里云百炼",
@@ -5292,7 +5292,13 @@
         "button": "反馈",
         "title": "意见反馈"
       },
+      "github": {
+        "button": "打开",
+        "title": "GitHub 仓库"
+      },
       "label": "关于我们",
+      "manualUpdate": "手动更新",
+      "manualUpdateTip": "请前往定制版 GitHub Releases 页面下载最新版本。",
       "releases": {
         "button": "查看",
         "title": "更新日志"
@@ -7082,13 +7088,13 @@
         "balance_error": "获取余额失败",
         "button": "使用 {{provider}} 账号登录",
         "cherryIn": {
-          "description": "使用 OAuth 2.0 登录 CherryIN",
+          "description": "使用 OAuth 2.0 登录 NWAFUER",
           "logged_in": "已通过 OAuth 登录",
-          "login_button": "CherryIN 授权登录",
+          "login_button": "NWAFUER 授权登录",
           "logout_button": "退出登录",
           "not_logged_in": "未登录",
           "register_account": "注册账户",
-          "service_attribution": "本服务由 <link>open.cherryin.ai</link> 提供",
+          "service_attribution": "本服务由 <link>gpt.nwafu-ai.cn</link> 提供",
           "tagline": "登录后即可使用所有模型服务",
           "title": "OAuth 登录",
           "use_api_key": "使用 API Key 登录"

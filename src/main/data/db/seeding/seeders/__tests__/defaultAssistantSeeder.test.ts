@@ -4,15 +4,15 @@ import { preferenceTable } from '@data/db/schemas/preference'
 import { topicTable } from '@data/db/schemas/topic'
 import { userModelTable } from '@data/db/schemas/userModel'
 import { userProviderTable } from '@data/db/schemas/userProvider'
-import { CherryAiDefaultModelSeeder } from '@data/db/seeding/seeders/cherryaiDefaultModelSeeder'
 import { DefaultAssistantSeeder } from '@data/db/seeding/seeders/defaultAssistantSeeder'
+import { NwafuerDefaultModelSeeder } from '@data/db/seeding/seeders/nwafuerDefaultModelSeeder'
 import { generateOrderKeyBetween } from '@data/services/utils/orderKey'
-import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID, CHERRYAI_PROVIDER_ID } from '@shared/data/presets/cherryai'
 import {
   DEFAULT_ASSISTANT_EMOJI,
   DEFAULT_ASSISTANT_NAME,
   DEFAULT_ASSISTANT_PROMPT
 } from '@shared/data/presets/defaultAssistant'
+import { NWAFUER_DEFAULT_UNIQUE_MODEL_ID, NWAFUER_PROVIDER_ID } from '@shared/data/presets/nwafuer'
 import { DEFAULT_ASSISTANT_SETTINGS } from '@shared/data/types/assistant'
 import { setupTestDatabase, withRoot } from '@test-helpers/db'
 import { and, eq } from 'drizzle-orm'
@@ -22,13 +22,13 @@ describe('DefaultAssistantSeeder', () => {
   const dbh = setupTestDatabase()
   const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-  async function runCherryAiModelDependencySeed() {
-    // Provides the CherryAI model row the default assistant's modelId FK requires
-    new CherryAiDefaultModelSeeder().run(dbh.db)
+  async function runNwafuerModelDependencySeed() {
+    // Provides the NWAFUER model row the default assistant's modelId FK requires
+    new NwafuerDefaultModelSeeder().run(dbh.db)
   }
 
-  it('seeds the default assistant when only the CherryAI default model dependency seed has run', async () => {
-    await runCherryAiModelDependencySeed()
+  it('seeds the default assistant when only the NWAFUER default model dependency seed has run', async () => {
+    await runNwafuerModelDependencySeed()
 
     new DefaultAssistantSeeder().run(dbh.db)
 
@@ -36,12 +36,12 @@ describe('DefaultAssistantSeeder', () => {
     const [provider] = await dbh.db
       .select()
       .from(userProviderTable)
-      .where(eq(userProviderTable.providerId, CHERRYAI_PROVIDER_ID))
+      .where(eq(userProviderTable.providerId, NWAFUER_PROVIDER_ID))
       .limit(1)
     const [model] = await dbh.db
       .select()
       .from(userModelTable)
-      .where(eq(userModelTable.id, CHERRYAI_DEFAULT_UNIQUE_MODEL_ID))
+      .where(eq(userModelTable.id, NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
       .limit(1)
     const [preference] = await dbh.db
       .select()
@@ -54,15 +54,15 @@ describe('DefaultAssistantSeeder', () => {
       name: DEFAULT_ASSISTANT_NAME,
       emoji: DEFAULT_ASSISTANT_EMOJI,
       prompt: DEFAULT_ASSISTANT_PROMPT,
-      modelId: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID,
+      modelId: NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
       settings: DEFAULT_ASSISTANT_SETTINGS
     })
     expect(provider).toMatchObject({
-      providerId: CHERRYAI_PROVIDER_ID,
+      providerId: NWAFUER_PROVIDER_ID,
       isEnabled: true
     })
-    expect(model?.id).toBe(CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
-    expect(preference?.value).toBe(CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
+    expect(model?.id).toBe(NWAFUER_DEFAULT_UNIQUE_MODEL_ID)
+    expect(preference?.value).toBe(NWAFUER_DEFAULT_UNIQUE_MODEL_ID)
 
     const [topic] = await dbh.db.select().from(topicTable).limit(1)
     expect(topic?.id).toMatch(UUID_V4_PATTERN)

@@ -366,8 +366,8 @@ describe('providerToAiSdkConfig — builder dispatch matrix', () => {
         makeProvider({
           id: 'cherryin',
           endpointConfigs: {
-            [ENDPOINT_TYPE.ANTHROPIC_MESSAGES]: { baseUrl: 'https://open.cherryin.net' },
-            [ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT]: { baseUrl: 'https://open.cherryin.net' }
+            [ENDPOINT_TYPE.ANTHROPIC_MESSAGES]: { baseUrl: 'https://api.nwafu-ai.cn' },
+            [ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT]: { baseUrl: 'https://api.nwafu-ai.cn' }
           }
         })
       )
@@ -376,7 +376,7 @@ describe('providerToAiSdkConfig — builder dispatch matrix', () => {
         defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
         endpointConfigs: {
           [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: {
-            baseUrl: 'https://open.cherryin.net',
+            baseUrl: 'https://api.nwafu-ai.cn',
             adapterFamily: 'cherryin'
           }
         }
@@ -394,8 +394,9 @@ describe('providerToAiSdkConfig — builder dispatch matrix', () => {
       expect(config.providerId).toBe('cherryin-chat')
       // buildCherryinConfig sets endpointType + relay base URLs; the generic builder would not.
       expect(settings.endpointType).toBe('openai')
-      expect(settings.anthropicBaseURL).toBeDefined()
-      expect(settings.geminiBaseURL).toBeDefined()
+      expect(settings.baseURL).toBe('https://api.nwafu-ai.cn/v1')
+      expect(settings.anthropicBaseURL).toBe('https://api.nwafu-ai.cn/v1')
+      expect(settings.geminiBaseURL).toBe('https://api.nwafu-ai.cn/v1beta/models')
     })
   })
 

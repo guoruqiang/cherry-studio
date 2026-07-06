@@ -19,7 +19,7 @@ const REDIRECT_URI = 'cherrystudio://oauth/callback'
 const FLOW_TTL_MS = 10 * 60 * 1000
 
 function registerFlow(transport: DeepLinkCallbackTransport, state = 'state') {
-  transport.registerAuthorizationRequest('https://open.cherryin.ai/oauth2/auth', state, 'verifier', 'settings-window')
+  transport.registerAuthorizationRequest('https://gpt.nwafu-ai.cn/oauth2/auth', state, 'verifier', 'settings-window')
 }
 
 describe('DeepLinkCallbackTransport', () => {

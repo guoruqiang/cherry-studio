@@ -7,10 +7,10 @@ import { PkceOAuthClient } from '../PkceOAuthClient'
 import type { OAuthRuntimeProviderContext, OAuthRuntimeProviderDefinition } from '../types'
 
 function resolveCherryInContext(context?: OAuthRuntimeProviderContext): { oauthServer: string; apiHost: string } {
-  const oauthServer = context?.oauthServer ?? CHERRYIN_CONFIG.ALLOWED_HOSTS[0]
+  const oauthServer = context?.oauthServer ?? CHERRYIN_CONFIG.OAUTH_SERVER
   validateCherryInApiHost(oauthServer)
 
-  const apiHost = context?.apiHost ?? oauthServer
+  const apiHost = context?.apiHost ?? CHERRYIN_CONFIG.API_HOST
   validateCherryInApiHost(apiHost)
   return { oauthServer, apiHost }
 }

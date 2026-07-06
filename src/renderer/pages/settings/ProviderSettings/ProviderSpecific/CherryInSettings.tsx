@@ -14,14 +14,14 @@ interface CherryInSettingsProps {
 
 const API_HOST_OPTIONS = [
   {
-    value: 'open.cherryin.net',
+    value: 'api.nwafu-ai.cn',
     labelKey: 'settings.provider.cherryin.api_host.acceleration',
-    description: 'open.cherryin.net'
+    description: 'api.nwafu-ai.cn'
   },
   {
-    value: 'open.cherryin.ai',
+    value: 'gpt.nwafu-ai.cn',
     labelKey: 'settings.provider.cherryin.api_host.international',
-    description: 'open.cherryin.ai'
+    description: 'gpt.nwafu-ai.cn'
   }
 ]
 

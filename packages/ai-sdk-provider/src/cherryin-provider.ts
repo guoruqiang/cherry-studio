@@ -26,9 +26,9 @@ import { type FetchFunction, loadApiKey, withoutTrailingSlash } from '@ai-sdk/pr
 import { OpenAICompatibleRerankingModel } from './openai-compatible-reranking-model'
 
 export const CHERRYIN_PROVIDER_NAME = 'cherryin' as const
-export const DEFAULT_CHERRYIN_BASE_URL = 'https://open.cherryin.net/v1'
-export const DEFAULT_CHERRYIN_ANTHROPIC_BASE_URL = 'https://open.cherryin.net/v1'
-export const DEFAULT_CHERRYIN_GEMINI_BASE_URL = 'https://open.cherryin.net/v1beta/models'
+export const DEFAULT_CHERRYIN_BASE_URL = 'https://api.nwafu-ai.cn/v1'
+export const DEFAULT_CHERRYIN_ANTHROPIC_BASE_URL = 'https://api.nwafu-ai.cn/v1'
+export const DEFAULT_CHERRYIN_GEMINI_BASE_URL = 'https://api.nwafu-ai.cn/v1beta/models'
 
 const ANTHROPIC_PREFIX = /^anthropic\//i
 const GEMINI_PREFIX = /^google\//i
@@ -52,19 +52,19 @@ export interface CherryInProviderSettings {
   /**
    * Base URL for OpenAI-compatible CherryIN endpoints.
    *
-   * Defaults to `https://open.cherryin.net/v1`.
+   * Defaults to `https://api.nwafu-ai.cn/v1`.
    */
   baseURL?: string
   /**
    * Base URL for Anthropic-compatible endpoints.
    *
-   * Defaults to `https://open.cherryin.net/anthropic`.
+   * Defaults to `https://api.nwafu-ai.cn/v1`.
    */
   anthropicBaseURL?: string
   /**
    * Base URL for Gemini-compatible endpoints.
    *
-   * Defaults to `https://open.cherryin.net/gemini/v1beta`.
+   * Defaults to `https://api.nwafu-ai.cn/v1beta/models`.
    */
   geminiBaseURL?: string
   /**
@@ -98,7 +98,7 @@ const resolveApiKey = (options: CherryInProviderSettings): string =>
   loadApiKey({
     apiKey: options.apiKey,
     environmentVariableName: 'CHERRYIN_API_KEY',
-    description: 'CherryIN'
+    description: 'NWAFUER'
   })
 
 const isAnthropicModel = (modelId: string) => ANTHROPIC_PREFIX.test(modelId)

@@ -17,7 +17,7 @@ import type { InsertUserModelRow } from '@data/db/schemas/userModel'
 import { userModelTable } from '@data/db/schemas/userModel'
 import type { InsertUserProviderRow } from '@data/db/schemas/userProvider'
 import { userProviderTable } from '@data/db/schemas/userProvider'
-import { ensureCherryAiDefaultProviderAndModelTx } from '@data/db/seeding/seeders/cherryaiDefaultModelSeeder'
+import { ensureNwafuerDefaultProviderAndModelTx } from '@data/db/seeding/seeders/nwafuerDefaultModelSeeder'
 import { assignOrderKeysByScope, assignOrderKeysInSequence } from '@data/migration/v2/utils/orderKey'
 import { applyUserOverlay } from '@data/services/ModelService'
 import { extractReasoningFormatTypes, mergePresetModel } from '@data/services/ProviderRegistryService'
@@ -25,7 +25,8 @@ import { generateOrderKeySequenceBetween } from '@data/services/utils/orderKey'
 import { loggerService } from '@logger'
 import type { Provider as LegacyProvider } from '@main/data/migration/legacyTypes'
 import type { ExecuteResult, PrepareResult, ValidateResult } from '@shared/data/migration/v2/types'
-import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID, CHERRYAI_PROVIDER_ID } from '@shared/data/presets/cherryai'
+import { CHERRYAI_PROVIDER_ID } from '@shared/data/presets/cherryai'
+import { NWAFUER_DEFAULT_UNIQUE_MODEL_ID, NWAFUER_PROVIDER_ID } from '@shared/data/presets/nwafuer'
 import { createUniqueModelId, isUniqueModelId, type UniqueModelId } from '@shared/data/types/model'
 import type { ApiFeatures, EndpointConfig } from '@shared/data/types/provider'
 import { desc, eq, ne, sql } from 'drizzle-orm'
@@ -143,6 +144,7 @@ export class ProviderModelMigrator extends BaseMigrator {
   readonly order = 1.75
 
   private providers: LegacyProvider[] = []
+  private nwafuerLegacyProvider: LegacyProvider | null = null
   private settings: OldLlmSettings = {}
   private totalModelCount = 0
   private pinnedModelIds: UniqueModelId[] = []
@@ -150,6 +152,7 @@ export class ProviderModelMigrator extends BaseMigrator {
 
   override reset(): void {
     this.providers = []
+    this.nwafuerLegacyProvider = null
     this.settings = {}
     this.totalModelCount = 0
     this.pinnedModelIds = []
@@ -287,6 +290,7 @@ export class ProviderModelMigrator extends BaseMigrator {
       const dedupedProviders: LegacyProvider[] = []
       let skippedProviders = 0
       let skippedManagedProviders = 0
+      let skippedNwafuerProvider = 0
       let skippedRetiredProviders = 0
       let skippedInvalidId = 0
       let skippedInvalidModels = 0
@@ -320,6 +324,11 @@ export class ProviderModelMigrator extends BaseMigrator {
           skippedManagedProviders++
           continue
         }
+        if (provider.id === NWAFUER_PROVIDER_ID) {
+          skippedNwafuerProvider++
+          this.nwafuerLegacyProvider = { ...provider, models: cleanProviderModels(provider) }
+          continue
+        }
         if (RETIRED_PROVIDER_IDS.has(provider.id)) {
           skippedRetiredProviders++
           continue
@@ -340,7 +349,7 @@ export class ProviderModelMigrator extends BaseMigrator {
         return count + uniqueModelIds.size
       }, 0)
       const validModelIds = new Set<UniqueModelId>([
-        CHERRYAI_DEFAULT_UNIQUE_MODEL_ID,
+        NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
         ...this.providers.flatMap((provider) =>
           Array.from(new Set((provider.models ?? []).map((model) => model.id)))
             .map((modelId) => createModelId(provider.id, modelId))
@@ -351,6 +360,9 @@ export class ProviderModelMigrator extends BaseMigrator {
 
       if (skippedManagedProviders > 0) {
         warnings.push(`Skipped ${skippedManagedProviders} managed CherryAI provider(s)`)
+      }
+      if (skippedNwafuerProvider > 0) {
+        warnings.push(`Merged ${skippedNwafuerProvider} legacy NWAFUER provider(s) into the seeded provider`)
       }
       if (skippedRetiredProviders > 0) {
         warnings.push(`Skipped ${skippedRetiredProviders} retired provider(s)`)
@@ -371,6 +383,7 @@ export class ProviderModelMigrator extends BaseMigrator {
       logger.info('Preparation completed', {
         providerCount: this.providers.length,
         skippedManagedProviders,
+        skippedNwafuerProvider,
         skippedRetiredProviders,
         skippedProviders,
         modelCount: this.totalModelCount,
@@ -399,7 +412,8 @@ export class ProviderModelMigrator extends BaseMigrator {
 
     try {
       ctx.db.transaction((tx) => {
-        ensureCherryAiDefaultProviderAndModelTx(tx)
+        ensureNwafuerDefaultProviderAndModelTx(tx)
+        this.mergeNwafuerLegacyProviderTx(tx)
 
         const providerRowsWithoutOrderKey = this.providers.map((provider) =>
           this.enrichProviderRow(transformProvider(provider, this.settings), provider)
@@ -485,6 +499,22 @@ export class ProviderModelMigrator extends BaseMigrator {
     }
   }
 
+  private mergeNwafuerLegacyProviderTx(tx: MigrationContext['db']): void {
+    if (!this.nwafuerLegacyProvider) return
+
+    const legacyRow = transformProvider(this.nwafuerLegacyProvider, this.settings)
+    tx.update(userProviderTable)
+      .set({
+        apiKeys: legacyRow.apiKeys,
+        authConfig: legacyRow.authConfig,
+        apiFeatures: legacyRow.apiFeatures,
+        providerSettings: legacyRow.providerSettings,
+        isEnabled: legacyRow.isEnabled
+      })
+      .where(eq(userProviderTable.providerId, NWAFUER_PROVIDER_ID))
+      .run()
+  }
+
   async validate(ctx: MigrationContext): Promise<ValidateResult> {
     try {
       const errors: { key: string; message: string }[] = []
@@ -492,12 +522,12 @@ export class ProviderModelMigrator extends BaseMigrator {
       const providerResult = ctx.db
         .select({ count: sql<number>`count(*)` })
         .from(userProviderTable)
-        .where(ne(userProviderTable.providerId, CHERRYAI_PROVIDER_ID))
+        .where(ne(userProviderTable.providerId, NWAFUER_PROVIDER_ID))
         .get()
       const modelResult = ctx.db
         .select({ count: sql<number>`count(*)` })
         .from(userModelTable)
-        .where(ne(userModelTable.providerId, CHERRYAI_PROVIDER_ID))
+        .where(ne(userModelTable.providerId, NWAFUER_PROVIDER_ID))
         .get()
       const pinResult = ctx.db
         .select({ count: sql<number>`count(*)` })

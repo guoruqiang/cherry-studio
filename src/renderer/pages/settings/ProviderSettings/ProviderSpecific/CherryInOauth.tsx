@@ -13,8 +13,9 @@ import { Trans, useTranslation } from 'react-i18next'
 
 const logger = loggerService.withContext('CherryInOauth')
 
-const CHERRYIN_OAUTH_SERVER = 'https://open.cherryin.ai'
-const CHERRYIN_TOPUP_URL = 'https://open.cherryin.ai/console/topup'
+const CHERRYIN_OAUTH_SERVER = 'https://gpt.nwafu-ai.cn'
+const CHERRYIN_API_HOST = 'https://api.nwafu-ai.cn'
+const CHERRYIN_TOPUP_URL = 'https://gpt.nwafu-ai.cn/console/topup'
 
 export const getAvatarInitials = (name: string): string => {
   if (!name) return '??'
@@ -67,7 +68,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
   const fetchData = useCallback(async () => {
     setIsLoadingData(true)
     try {
-      const balance = await ipcApi.request('cherryin.get_balance', { apiHost: CHERRYIN_OAUTH_SERVER })
+      const balance = await ipcApi.request('cherryin.get_balance', { apiHost: CHERRYIN_API_HOST })
       setBalanceInfo(balance)
     } catch (error) {
       logger.warn('Failed to fetch balance:', error as Error)
@@ -108,7 +109,8 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
           window.toast.success(t('auth.get_key_success'))
         },
         {
-          oauthServer: CHERRYIN_OAUTH_SERVER
+          oauthServer: CHERRYIN_OAUTH_SERVER,
+          apiHost: CHERRYIN_API_HOST
         }
       )
     } catch (error) {
@@ -126,7 +128,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
         setIsLoggingOut(true)
 
         try {
-          await ipcApi.request('cherryin.logout', { apiHost: CHERRYIN_OAUTH_SERVER })
+          await ipcApi.request('cherryin.logout', { apiHost: CHERRYIN_API_HOST })
           setOauthTokenOverride(false)
           setBalanceInfo(null)
 

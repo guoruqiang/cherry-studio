@@ -19,15 +19,17 @@ import semver from 'semver'
 
 const logger = loggerService.withContext('AppUpdaterService')
 
-export enum FeedUrl {
-  PRODUCTION = 'https://releases.cherry-ai.com',
-  GITHUB_LATEST = 'https://github.com/CherryHQ/cherry-studio/releases/latest/download'
-}
+export const FeedUrl = {
+  PRODUCTION: 'https://github.com/guoruqiang/cherry-studio/releases/latest/download',
+  GITHUB_LATEST: 'https://github.com/guoruqiang/cherry-studio/releases/latest/download'
+} as const
 
-export enum UpdateConfigUrl {
-  GITHUB = 'https://raw.githubusercontent.com/CherryHQ/cherry-studio/refs/heads/x-files/app-upgrade-config/app-upgrade-config.json',
-  GITCODE = 'https://raw.gitcode.com/CherryHQ/cherry-studio/raw/x-files%2Fapp-upgrade-config/app-upgrade-config.json'
-}
+export const UpdateConfigUrl = {
+  GITHUB:
+    'https://raw.githubusercontent.com/guoruqiang/cherry-studio/refs/heads/x-files/app-upgrade-config/app-upgrade-config.json',
+  GITCODE:
+    'https://raw.githubusercontent.com/guoruqiang/cherry-studio/refs/heads/x-files/app-upgrade-config/app-upgrade-config.json'
+} as const
 
 export enum UpdateMirror {
   GITHUB = 'github',
@@ -74,6 +76,10 @@ const CHECK_RETRY_POLICY: RetryPolicy = {
   maxDelayMs: 60 * 60 * 1000
 }
 
+function isUpdateCheckEnabled(): boolean {
+  return process.env.CHERRY_STUDIO_ENABLE_UPDATES === 'true'
+}
+
 interface UpdateConfig {
   lastUpdated: string
   versions: {
@@ -108,7 +114,7 @@ export class AppUpdaterService extends BaseService {
   protected async onInit(): Promise<void> {
     autoUpdater.logger = logger as Logger
     autoUpdater.forceDevUpdateConfig = !app.isPackaged
-    autoUpdater.autoDownload = application.get('PreferenceService').get('app.dist.auto_update.enabled')
+    autoUpdater.autoDownload = false
     // Never auto-install on quit - user must explicitly click "Install Now"
     // Auto-install on quit can cause issues: unexpected updates on restart,
     // corruption if system shuts down during install, or app uninstall on force shutdown
@@ -148,7 +154,7 @@ export class AppUpdaterService extends BaseService {
 
     // Dev builds and portable builds never auto-update; the manual "check for
     // update" button still works in those cases.
-    if (!app.isPackaged || this.isPortable()) {
+    if (!app.isPackaged || this.isPortable() || !isUpdateCheckEnabled()) {
       return
     }
     this.scheduleNextUpdateCheck(INITIAL_CHECK_DELAY_MS)
@@ -193,7 +199,8 @@ export class AppUpdaterService extends BaseService {
   }
 
   public setAutoUpdate(isActive: boolean) {
-    autoUpdater.autoDownload = isActive
+    void isActive
+    autoUpdater.autoDownload = false
     // autoInstallOnAppQuit is always false - user must explicitly click "Install Now"
   }
 
@@ -384,7 +391,7 @@ export class AppUpdaterService extends BaseService {
   private async _runUpdateCheck() {
     void application.get('AnalyticsService').trackAppUpdate()
 
-    if (this.isPortable()) {
+    if (this.isPortable() || !isUpdateCheckEnabled()) {
       return {
         currentVersion: app.getVersion(),
         updateInfo: null
@@ -445,7 +452,7 @@ export class AppUpdaterService extends BaseService {
       // re-enabled. Only the detection failure of `_runUpdateCheck` drives
       // backoff — the manual download trigger is fire-and-forget and surfaces
       // its own errors via the `UpdateError` event.
-      if (application.get('PreferenceService').get('app.dist.auto_update.enabled')) {
+      if (isUpdateCheckEnabled() && application.get('PreferenceService').get('app.dist.auto_update.enabled')) {
         await this._runUpdateCheck()
       }
       this.updateCheckFailures = 0

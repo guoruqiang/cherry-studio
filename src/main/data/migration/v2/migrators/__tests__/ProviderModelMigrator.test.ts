@@ -4,7 +4,8 @@ import { pinTable } from '@data/db/schemas/pin'
 import { userModelTable } from '@data/db/schemas/userModel'
 import { userProviderTable } from '@data/db/schemas/userProvider'
 import { generateOrderKeyBetween } from '@data/services/utils/orderKey'
-import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID, CHERRYAI_PROVIDER_ID } from '@shared/data/presets/cherryai'
+import { CHERRYAI_PROVIDER_ID } from '@shared/data/presets/cherryai'
+import { NWAFUER_DEFAULT_UNIQUE_MODEL_ID, NWAFUER_PROVIDER_ID } from '@shared/data/presets/nwafuer'
 import { createUniqueModelId } from '@shared/data/types/model'
 import { setupTestDatabase } from '@test-helpers/db'
 import { asc, eq } from 'drizzle-orm'
@@ -188,14 +189,44 @@ describe('ProviderModelMigrator', () => {
 
       const providers = await dbh.db.select().from(userProviderTable)
       const models = await dbh.db.select().from(userModelTable)
-      const migratedProviders = providers.filter((provider) => provider.providerId !== CHERRYAI_PROVIDER_ID)
-      const migratedModels = models.filter((model) => model.providerId !== CHERRYAI_PROVIDER_ID)
+      const migratedProviders = providers.filter((provider) => provider.providerId !== NWAFUER_PROVIDER_ID)
+      const migratedModels = models.filter((model) => model.providerId !== NWAFUER_PROVIDER_ID)
       expect(migratedProviders).toHaveLength(1)
       expect(migratedModels).toHaveLength(2)
       expect(migratedProviders[0].providerId).toBe('openai')
     })
 
-    it('assigns migrated provider order keys after the seeded CherryAI provider', async () => {
+    it('merges a legacy cherryin provider into the seeded NWAFUER provider without inserting a duplicate row', async () => {
+      const migrationContext = createContext(dbh.db, {
+        llm: {
+          providers: [
+            {
+              ...makeProvider(NWAFUER_PROVIDER_ID, [{ id: 'legacy-model' }]),
+              apiKey: 'sk-legacy',
+              enabled: false
+            }
+          ]
+        }
+      })
+      const prepareResult = await migrator.prepare(migrationContext)
+
+      expect(prepareResult.success).toBe(true)
+      expect(prepareResult.itemCount).toBe(0)
+      expect(prepareResult.warnings?.some((w) => w.includes('legacy NWAFUER provider'))).toBe(true)
+
+      const result = await migrator.execute(migrationContext)
+
+      expect(result.success).toBe(true)
+      const nwafuerProviders = await dbh.db
+        .select()
+        .from(userProviderTable)
+        .where(eq(userProviderTable.providerId, NWAFUER_PROVIDER_ID))
+      expect(nwafuerProviders).toHaveLength(1)
+      expect(nwafuerProviders[0].apiKeys?.map((entry) => entry.key)).toEqual(['sk-legacy'])
+      expect(nwafuerProviders[0].isEnabled).toBe(false)
+    })
+
+    it('assigns migrated provider order keys after the seeded NWAFUER provider', async () => {
       const migrationContext = createContext(dbh.db, {
         llm: {
           providers: [makeProvider('openai'), makeProvider('anthropic')]
@@ -207,7 +238,7 @@ describe('ProviderModelMigrator', () => {
 
       expect(result.success).toBe(true)
       const providers = await dbh.db.select().from(userProviderTable).orderBy(asc(userProviderTable.orderKey))
-      expect(providers.map((provider) => provider.providerId)).toEqual([CHERRYAI_PROVIDER_ID, 'openai', 'anthropic'])
+      expect(providers.map((provider) => provider.providerId)).toEqual([NWAFUER_PROVIDER_ID, 'openai', 'anthropic'])
       expect(new Set(providers.map((provider) => provider.orderKey)).size).toBe(providers.length)
     })
 
@@ -224,7 +255,7 @@ describe('ProviderModelMigrator', () => {
       expect(result.success).toBe(true)
 
       const models = await dbh.db.select().from(userModelTable)
-      expect(models.filter((model) => model.providerId !== CHERRYAI_PROVIDER_ID)).toHaveLength(1)
+      expect(models.filter((model) => model.providerId !== NWAFUER_PROVIDER_ID)).toHaveLength(1)
     })
 
     it('migrates pinned models from Dexie settings into pin rows in legacy order', async () => {
@@ -258,7 +289,7 @@ describe('ProviderModelMigrator', () => {
       expect(pinRows[0].orderKey < pinRows[1].orderKey).toBe(true)
     })
 
-    it('keeps legacy CherryAI default model pins pointed at the seeded Qwen model', async () => {
+    it('keeps legacy CherryAI default model pins pointed at the seeded NWAFUER model', async () => {
       const migrationContext = createContext(
         dbh.db,
         {
@@ -282,17 +313,17 @@ describe('ProviderModelMigrator', () => {
 
       expect(result.success).toBe(true)
       const pinRows = await dbh.db.select().from(pinTable).where(eq(pinTable.entityType, 'model'))
-      expect(pinRows.map((row) => row.entityId)).toEqual([CHERRYAI_DEFAULT_UNIQUE_MODEL_ID, 'openai::gpt-4o'])
-      const cherryAiProviderRows = await dbh.db
+      expect(pinRows.map((row) => row.entityId)).toEqual([NWAFUER_DEFAULT_UNIQUE_MODEL_ID, 'openai::gpt-4o'])
+      const nwafuerProviderRows = await dbh.db
         .select()
         .from(userProviderTable)
-        .where(eq(userProviderTable.providerId, CHERRYAI_PROVIDER_ID))
-      expect(cherryAiProviderRows).toHaveLength(1)
-      const cherryAiModelRows = await dbh.db
+        .where(eq(userProviderTable.providerId, NWAFUER_PROVIDER_ID))
+      expect(nwafuerProviderRows).toHaveLength(1)
+      const nwafuerModelRows = await dbh.db
         .select()
         .from(userModelTable)
-        .where(eq(userModelTable.id, CHERRYAI_DEFAULT_UNIQUE_MODEL_ID))
-      expect(cherryAiModelRows).toHaveLength(1)
+        .where(eq(userModelTable.id, NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
+      expect(nwafuerModelRows).toHaveLength(1)
     })
 
     it('migrates legacy CherryAI pins even when all providers are managed', async () => {
@@ -314,15 +345,15 @@ describe('ProviderModelMigrator', () => {
       expect(result.success).toBe(true)
       expect(result.processedCount).toBe(0)
       const pinRows = await dbh.db.select().from(pinTable).where(eq(pinTable.entityType, 'model'))
-      expect(pinRows.map((row) => row.entityId)).toEqual([CHERRYAI_DEFAULT_UNIQUE_MODEL_ID])
-      const cherryAiModelRows = await dbh.db
+      expect(pinRows.map((row) => row.entityId)).toEqual([NWAFUER_DEFAULT_UNIQUE_MODEL_ID])
+      const nwafuerModelRows = await dbh.db
         .select()
         .from(userModelTable)
-        .where(eq(userModelTable.id, CHERRYAI_DEFAULT_UNIQUE_MODEL_ID))
-      expect(cherryAiModelRows).toHaveLength(1)
+        .where(eq(userModelTable.id, NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
+      expect(nwafuerModelRows).toHaveLength(1)
     })
 
-    it('keeps migrated assistants pointed at the managed CherryAI default model', async () => {
+    it('keeps migrated assistants pointed at the NWAFUER default model', async () => {
       const migrationContext = createContext(dbh.db, {
         llm: {
           providers: [makeProvider(CHERRYAI_PROVIDER_ID, [{ id: 'qwen' }])]
@@ -353,7 +384,7 @@ describe('ProviderModelMigrator', () => {
         .from(assistantTable)
         .where(eq(assistantTable.id, 'ast-cherryai'))
         .limit(1)
-      expect(assistant?.modelId).toBe(CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
+      expect(assistant?.modelId).toBe(NWAFUER_DEFAULT_UNIQUE_MODEL_ID)
     })
 
     it('enriches provider rows with registry baseline (endpointConfigs/apiFeatures/defaultChatEndpoint)', async () => {
@@ -581,11 +612,11 @@ describe('ProviderModelMigrator', () => {
       expect(
         providers
           .map((p) => p.providerId)
-          .filter((providerId) => providerId !== CHERRYAI_PROVIDER_ID)
+          .filter((providerId) => providerId !== NWAFUER_PROVIDER_ID)
           .sort()
       ).toEqual(['no-models-null', 'no-models-undef'])
       const models = await dbh.db.select().from(userModelTable)
-      expect(models.filter((model) => model.providerId !== CHERRYAI_PROVIDER_ID)).toEqual([])
+      expect(models.filter((model) => model.providerId !== NWAFUER_PROVIDER_ID)).toEqual([])
     })
 
     it('filters providers with missing or empty id and reports a warning', async () => {
@@ -611,7 +642,7 @@ describe('ProviderModelMigrator', () => {
       expect(result.success).toBe(true)
 
       const providers = await dbh.db.select().from(userProviderTable)
-      expect(providers.map((p) => p.providerId).filter((providerId) => providerId !== CHERRYAI_PROVIDER_ID)).toEqual([
+      expect(providers.map((p) => p.providerId).filter((providerId) => providerId !== NWAFUER_PROVIDER_ID)).toEqual([
         'openai'
       ])
       const emptyIdRows = await dbh.db.select().from(userProviderTable).where(eq(userProviderTable.providerId, ''))

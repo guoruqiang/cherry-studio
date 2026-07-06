@@ -5,7 +5,7 @@ import { SystemProviderIds } from '@shared/utils/systemProviderId'
 import { net } from 'electron'
 import * as z from 'zod'
 
-import { CherryInOAuthServiceError, validateCherryInApiHost } from './CherryInOAuthConfig'
+import { CHERRYIN_CONFIG, CherryInOAuthServiceError, validateCherryInApiHost } from './CherryInOAuthConfig'
 import { describeOAuthError, OAuthTransientError } from './errors'
 
 const logger = loggerService.withContext('CherryInOAuthService')
@@ -61,7 +61,7 @@ export class CherryInOAuthService {
     validateCherryInApiHost(apiHost)
   }
 
-  public getToken = async (apiHost = 'https://open.cherryin.ai'): Promise<string | null> => {
+  public getToken = async (apiHost: string = CHERRYIN_CONFIG.API_HOST): Promise<string | null> => {
     this.validateApiHost(apiHost)
     try {
       const credentials = await application
