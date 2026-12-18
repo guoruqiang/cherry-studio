@@ -97,6 +97,30 @@ describe('CherryInOauth', () => {
     expect(screen.getByText(/open\.cherryin\.ai/)).toBeInTheDocument()
   })
 
+  it('keeps account, API-key and recharge links on the NWAFUER website', async () => {
+    useProviderMock.mockReturnValue({
+      provider: {
+        id: 'cherryin',
+        name: 'NWAFUER',
+        endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } },
+        isEnabled: true,
+        apiKeys: []
+      }
+    })
+    const user = userEvent.setup()
+    render(<CherryInOauth providerId="cherryin" />)
+    await screen.findByText('$128.50')
+    expect(ipcApiRequestMock).toHaveBeenCalledWith('cherryin.get_balance', { apiHost: 'https://gpt.nwafu-ai.cn' })
+    await user.click(screen.getByRole('button', { name: /充值|Top Up/i }))
+    await user.click(screen.getByRole('button', { name: /Get API Key|获取密钥/i }))
+    for (const path of ['topup', 'token']) {
+      expect(ipcApiRequestMock).toHaveBeenCalledWith(
+        'system.shell.open_external_website',
+        `https://gpt.nwafu-ai.cn/console/${path}`
+      )
+    }
+  })
+
   it('keeps balance fetch failures quiet and shows the empty balance state', async () => {
     ipcApiRequestMock.mockImplementation((route: string) => {
       if (route === 'cherryin.get_balance') {

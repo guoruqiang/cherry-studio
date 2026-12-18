@@ -1,12 +1,15 @@
 import { providerService } from '@data/services/ProviderService'
+import { NWAFUER_PROVIDER_ID } from '@shared/data/presets/nwafuer'
 import type { OAuthAuthConfig } from '@shared/data/types/provider'
 
+import { CherryInOAuthServiceError, getCherryInOAuthIssuer } from '../CherryInOAuthConfig'
 import type { OAuthTokenStore, OAuthTokenStoreData } from './types'
 
 export class ProviderAuthConfigOAuthTokenStore implements OAuthTokenStore {
   async get(providerId: string): Promise<OAuthTokenStoreData | null> {
     const authConfig = providerService.getAuthConfig(providerId)
     if (authConfig?.type !== 'oauth') return null
+    if (providerId === NWAFUER_PROVIDER_ID && authConfig.issuer !== getCherryInOAuthIssuer()) return null
 
     return {
       accessToken: authConfig.accessToken,
@@ -23,6 +26,9 @@ export class ProviderAuthConfigOAuthTokenStore implements OAuthTokenStore {
     options?: { expectedRefreshToken?: string }
   ): Promise<void> {
     const current = providerService.getAuthConfig(providerId)
+    if (providerId === NWAFUER_PROVIDER_ID && data.issuer !== getCherryInOAuthIssuer()) {
+      throw new CherryInOAuthServiceError('OAuth provider changed during sign-in')
+    }
     const currentOAuth = current?.type === 'oauth' ? current : null
     // Refresh path: commit only if the stored session is the same one we
     // refreshed from — still OAuth and still holding that refresh token. This
@@ -39,6 +45,7 @@ export class ProviderAuthConfigOAuthTokenStore implements OAuthTokenStore {
     }
     const authConfig: OAuthAuthConfig = {
       type: 'oauth',
+      ...(data.issuer ? { issuer: data.issuer } : {}),
       clientId: clientId || currentOAuth?.clientId || '',
       ...(data.accessToken ? { accessToken: data.accessToken } : {}),
       ...(data.refreshToken ? { refreshToken: data.refreshToken } : {}),
@@ -53,6 +60,10 @@ export class ProviderAuthConfigOAuthTokenStore implements OAuthTokenStore {
     providerId: string,
     options?: { disableProvider?: boolean; expectedRefreshToken?: string }
   ): Promise<void> {
+    if (providerId === NWAFUER_PROVIDER_ID) {
+      const stored = providerService.getAuthConfig(providerId)
+      if (stored?.type === 'oauth' && stored.issuer !== getCherryInOAuthIssuer()) return
+    }
     // Conditional clear (terminal refresh failure): skip if this is no longer
     // the session that failed — a re-login during the failed refresh must
     // survive. Same synchronous read-then-write atomicity as `set`.

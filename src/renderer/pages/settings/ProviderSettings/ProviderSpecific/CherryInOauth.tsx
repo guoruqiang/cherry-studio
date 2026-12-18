@@ -6,6 +6,7 @@ import { Trans, useTranslation } from 'react-i18next'
 import { Button, Skeleton } from '@cherrystudio/ui'
 import { Cherryin } from '@cherrystudio/ui/icons/providers'
 import { loggerService } from '@logger'
+import AppLogo from '@renderer/assets/images/logo.png'
 import { useProvider } from '@renderer/hooks/useProvider'
 import { ipcApi } from '@renderer/ipc'
 import { oauthCardClasses } from '@renderer/pages/settings/ProviderSettings/primitives/ProviderSettingsPrimitives'
@@ -14,6 +15,7 @@ import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
 import { cn } from '@renderer/utils/style'
+import { isNwafuerProvider, NWAFUER_WEBSITES } from '@shared/data/presets/nwafuer'
 import { IpcError } from '@shared/ipc/errors/IpcError'
 import { oauthErrorCodes } from '@shared/ipc/errors/oauth'
 import type { CherryInBalance } from '@shared/ipc/schemas/cherryin'
@@ -40,6 +42,13 @@ function formatCurrency(value: number | null | undefined): string {
 const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
   const { provider, updateProvider, addApiKey, deleteApiKey } = useProvider(providerId)
   const { t } = useTranslation()
+  const nwafuer = isNwafuerProvider(provider)
+  const oauthServer = nwafuer ? NWAFUER_WEBSITES.official : CHERRYIN_OAUTH_SERVER
+  const avatar = nwafuer ? (
+    <img src={AppLogo} alt="" className="size-10 rounded-full" />
+  ) : (
+    <Cherryin.Avatar shape="circle" size={40} />
+  )
 
   const [isLoggingIn, setIsLoggingIn] = useState(false)
   const [isCancellingLogin, setIsCancellingLogin] = useState(false)
@@ -72,7 +81,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
   const fetchData = useCallback(async () => {
     setIsLoadingData(true)
     try {
-      const balance = await ipcApi.request('cherryin.get_balance', { apiHost: CHERRYIN_OAUTH_SERVER })
+      const balance = await ipcApi.request('cherryin.get_balance', { apiHost: oauthServer })
       setBalanceInfo(balance)
     } catch (error) {
       logger.warn('Failed to fetch balance:', error as Error)
@@ -80,7 +89,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
     } finally {
       setIsLoadingData(false)
     }
-  }, [])
+  }, [oauthServer])
 
   useEffect(() => {
     if (hasOAuthToken) {
@@ -127,7 +136,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
           await updateProvider({ isEnabled: true })
         },
         {
-          oauthServer: CHERRYIN_OAUTH_SERVER,
+          oauthServer,
           requestId
         }
       )
@@ -146,7 +155,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
         setIsLoggingIn(false)
       }
     }
-  }, [addApiKey, fetchData, hasOAuthToken, refreshHasToken, t, updateProvider])
+  }, [addApiKey, fetchData, hasOAuthToken, oauthServer, refreshHasToken, t, updateProvider])
 
   const handleCancelLogin = useCallback(async () => {
     const requestId = signInRequestIdRef.current
@@ -174,7 +183,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
     setIsLoggingOut(true)
 
     try {
-      await ipcApi.request('cherryin.logout', { apiHost: CHERRYIN_OAUTH_SERVER })
+      await ipcApi.request('cherryin.logout', { apiHost: oauthServer })
       setOauthTokenOverride(false)
       setBalanceInfo(null)
 
@@ -196,12 +205,12 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
     } finally {
       setIsLoggingOut(false)
     }
-  }, [deleteApiKey, provider?.apiKeys, refreshHasToken, t])
+  }, [deleteApiKey, oauthServer, provider?.apiKeys, refreshHasToken, t])
 
   const handleTopup = useCallback(() => {
     topupInProgressRef.current = true
-    void openExternalWebsite(CHERRYIN_TOPUP_URL)
-  }, [])
+    void openExternalWebsite(nwafuer ? NWAFUER_WEBSITES.billing : CHERRYIN_TOPUP_URL)
+  }, [nwafuer])
 
   if (!provider) {
     return null
@@ -226,7 +235,11 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
         onClick={handleOAuthLogin}
         disabled={isLoggingIn || isLoggingOut}>
         {isLoggingIn ? <RefreshCw className="size-4 animate-spin" aria-hidden /> : null}
-        {t('settings.provider.oauth.cherryIn.login_button')}
+        {t(
+          nwafuer
+            ? 'settings.provider.oauth.cherryIn.login_button_nwafuer'
+            : 'settings.provider.oauth.cherryIn.login_button'
+        )}
       </Button>
       {isLoggingIn ? (
         <Button variant="outline" onClick={handleCancelLogin} disabled={isCancellingLogin}>
@@ -242,13 +255,17 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
         <div className={oauthCardClasses.shell}>
           <div className={oauthCardClasses.loggedInRow}>
             <div className={oauthCardClasses.profileMeta}>
-              <Cherryin.Avatar shape="circle" size={40} />
+              {avatar}
               <div className={oauthCardClasses.nameBlock}>
                 <div className={oauthCardClasses.loggedInName}>
                   {t('settings.provider.oauth.cherryIn.not_logged_in')}
                 </div>
                 <div className={cn(oauthCardClasses.loggedInEmail, 'text-muted-foreground')}>
-                  {t('settings.provider.oauth.cherryIn.tagline')}
+                  {t(
+                    nwafuer
+                      ? 'settings.provider.oauth.cherryIn.tagline_nwafuer'
+                      : 'settings.provider.oauth.cherryIn.tagline'
+                  )}
                 </div>
               </div>
             </div>
@@ -270,7 +287,7 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
       <div className={cn(oauthCardClasses.shellLoggedIn, 'text-muted-foreground')}>
         <div className={oauthCardClasses.loggedInRow}>
           <div className={oauthCardClasses.profileMeta}>
-            <Cherryin.Avatar shape="circle" size={40} />
+            {avatar}
             <div className={oauthCardClasses.nameBlock}>
               <div className={oauthCardClasses.nameRow}>
                 <div className={cn(oauthCardClasses.loggedInName, 'text-foreground')}>{profileName}</div>
@@ -312,7 +329,8 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
           <div className="mt-3 flex flex-col items-start gap-2 border-border border-t pt-3">
             <p className="text-sm">{t('settings.provider.oauth.cherryIn.missing_keys')}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => void openExternalWebsite(CHERRYIN_API_KEY_URL)}>
+              <Button
+                onClick={() => void openExternalWebsite(nwafuer ? NWAFUER_WEBSITES.apiKey : CHERRYIN_API_KEY_URL)}>
                 {t('settings.provider.get_api_key')}
               </Button>
               {authorizeActions}
@@ -321,13 +339,17 @@ const CherryInOauth: FC<CherryInOauthProps> = ({ providerId }) => {
         ) : null}
         <p className={cn(oauthCardClasses.serviceAttribution, 'text-muted-foreground')}>
           <Trans
-            i18nKey="settings.provider.oauth.cherryIn.service_attribution"
+            i18nKey={
+              nwafuer
+                ? 'settings.provider.oauth.cherryIn.service_attribution_nwafuer'
+                : 'settings.provider.oauth.cherryIn.service_attribution'
+            }
             components={{
               link: (
                 <a
                   key="cherryin-service-link"
                   className={cn(oauthCardClasses.serviceLink, 'text-muted-foreground')}
-                  href={CHERRYIN_OAUTH_SERVER}
+                  href={oauthServer}
                   rel="noreferrer"
                   target="_blank"
                 />

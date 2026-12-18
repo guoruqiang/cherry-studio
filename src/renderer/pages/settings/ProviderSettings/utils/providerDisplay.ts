@@ -1,6 +1,7 @@
 import { getProviderLabelKey } from '@renderer/i18n/label'
 import i18n from '@renderer/i18n/resolver'
 import { matchesSearchText } from '@renderer/utils/pinyin'
+import { isNwafuerProvider, NWAFUER_PROVIDER_NAME } from '@shared/data/presets/nwafuer'
 import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 import type { EndpointConfig, Provider } from '@shared/data/types/provider'
 import { isLoginBasedProvider } from '@shared/utils/provider'
@@ -34,6 +35,7 @@ export function isProviderPresetInstanceSource(provider: Provider): boolean {
 }
 
 export function getFancyProviderName(provider: Provider): string {
+  if (isNwafuerProvider(provider)) return NWAFUER_PROVIDER_NAME
   if (isCanonicalPresetProvider(provider)) {
     const presetProviderId = provider.presetProviderId
     if (presetProviderId) {

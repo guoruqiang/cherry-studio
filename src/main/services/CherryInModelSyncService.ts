@@ -7,6 +7,7 @@ import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecyc
 import { notifyDataApiDataChange } from '@main/data/dataApiDataChange'
 import { modelService } from '@main/data/services/ModelService'
 import { providerService } from '@main/data/services/ProviderService'
+import { isNwafuerProvider, NWAFUER_DEFAULT_UNIQUE_MODEL_ID } from '@shared/data/presets/nwafuer'
 import { parseUniqueModelId } from '@shared/data/types/model'
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
@@ -59,6 +60,7 @@ export class CherryInModelSyncService extends BaseService {
         models.filter((model) => model.endpointTypes?.length).map((model) => [model.apiModelId, model])
       )
       const updates = modelService.list({ providerId: provider.id }).flatMap((model) => {
+        if (model.id === NWAFUER_DEFAULT_UNIQUE_MODEL_ID && isNwafuerProvider(provider)) return []
         const modelId = parseUniqueModelId(model.id).modelId
         const endpointTypes = remote.get(modelId)?.endpointTypes
         if (!endpointTypes?.length || isEqual(model.endpointTypes, endpointTypes)) return []

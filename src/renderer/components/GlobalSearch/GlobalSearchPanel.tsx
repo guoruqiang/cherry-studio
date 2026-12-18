@@ -18,7 +18,6 @@ import { cacheService } from '@data/CacheService'
 import { dataApiService } from '@data/DataApiService'
 import { usePersistCache } from '@data/hooks/useCache'
 import { useInvalidateCache } from '@data/hooks/useDataApi'
-import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import {
   ResourceEditDialogHost,
@@ -32,6 +31,7 @@ import {
 import { useTabs } from '@renderer/hooks/tab'
 import { useConversationNavigation } from '@renderer/hooks/useConversationNavigation'
 import { mapApiTopicToRendererTopic } from '@renderer/hooks/useTopic'
+import { useUserName } from '@renderer/hooks/useUserName'
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import { emitResourceListReveal } from '@renderer/services/resourceListRevealEvents'
 import { toast } from '@renderer/services/toast'
@@ -340,7 +340,7 @@ export function GlobalSearchPanel({ onClose }: GlobalSearchPanelProps) {
   const deferredQuery = useDeferredValue(debouncedQuery)
   const [recentItems, setRecentItems] = usePersistCache('ui.global_search.recent_items')
   const sanitizedRecentItems = useMemo(() => sanitizeGlobalSearchRecentEntries(recentItems ?? []), [recentItems])
-  const [userName] = usePreference('app.user.name')
+  const [userName] = useUserName()
   const {
     error,
     groups,

@@ -72,6 +72,23 @@ describe('UserProfileEditor', () => {
     expect(screen.getByText('Sora')).toBeVisible()
   })
 
+  it('uses the local default for a blank profile and when a saved nickname is cleared', async () => {
+    const user = userEvent.setup()
+    MockUsePreferenceUtils.setPreferenceValue('app.user.name', '   ')
+    const view = render(<UserProfileEditor />)
+    expect(screen.getByText('西农er')).toBeVisible()
+    expect(MockUsePreferenceUtils.getPreferenceValue('app.user.name')).toBe('   ')
+    view.unmount()
+
+    MockUsePreferenceUtils.setPreferenceValue('app.user.name', 'Sora')
+    render(<UserProfileEditor />)
+    await user.click(screen.getByRole('button', { name: 'settings.general.user_name.label' }))
+    await user.clear(screen.getByRole('textbox', { name: 'settings.general.user_name.label' }))
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('西农er')).toBeVisible()
+    expect(MockUsePreferenceUtils.getPreferenceValue('app.user.name')).toBe('西农er')
+  })
+
   it('discards an edited nickname when cancelled', async () => {
     const user = userEvent.setup()
     MockUsePreferenceUtils.setPreferenceValue('app.user.name', 'Yinsen')

@@ -10,6 +10,7 @@
  * modality; model metadata describes intrinsic capability, not wire compatibility.
  */
 
+import { isNwafuerProvider } from '@shared/data/presets/nwafuer'
 import { ENDPOINT_TYPE, type EndpointType, type Model } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import {
@@ -148,6 +149,7 @@ function isFirstPartyFileProvider(provider: Provider, aiSdkProviderId: AppProvid
 
 function supportsNativePdf(provider: Provider, model: Model, aiSdkProviderId: AppProviderId): boolean {
   if (!isFirstPartyFileProvider(provider, aiSdkProviderId)) return false
+  if (isNwafuerProvider(provider) && isAnthropicModel(model)) return false
   if (aiSdkProviderId === 'openai' || aiSdkProviderId === 'azure' || aiSdkProviderId === 'azure-responses') {
     return isOpenAILLMModel(model)
   }

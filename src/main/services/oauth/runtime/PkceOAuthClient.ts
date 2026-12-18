@@ -24,6 +24,7 @@ export type OAuthTokenResponse = z.infer<typeof OAuthTokenResponseSchema>
 
 export interface PkceOAuthClientConfig {
   clientId: string
+  sessionIssuer?: string
   /** Full authorization endpoint URL (e.g. https://auth.openai.com/oauth/authorize). */
   authorizeUrl: string
   /** Full token endpoint URL (used for both code exchange and refresh). */
@@ -71,6 +72,10 @@ function base64UrlEncode(buffer: Buffer): string {
  */
 export class PkceOAuthClient {
   constructor(private readonly config: PkceOAuthClientConfig) {}
+
+  get sessionIssuer(): string | undefined {
+    return this.config.sessionIssuer
+  }
 
   /**
    * Build a fresh authorization request: PKCE verifier/challenge, a CSRF `state`,
@@ -127,6 +132,7 @@ export class PkceOAuthClient {
   private async postToken(params: Record<string, string>, errorPrefix: string): Promise<OAuthTokenResponse> {
     const response = await net.fetch(this.config.tokenUrl, {
       method: 'POST',
+      ...(this.sessionIssuer ? { redirect: 'error' as const } : {}),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(params).toString(),
       signal: AbortSignal.timeout(TOKEN_HTTP_TIMEOUT_MS)

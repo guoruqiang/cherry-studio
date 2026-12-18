@@ -17,9 +17,9 @@ import {
   PopoverAnchor,
   PopoverContent
 } from '@cherrystudio/ui'
-import { usePreference } from '@data/hooks/usePreference'
 import { AvatarCropPopup } from '@renderer/components/Avatar/AvatarCropPopup'
 import useAvatar from '@renderer/hooks/useAvatar'
+import { useUserName } from '@renderer/hooks/useUserName'
 import { ipcApi } from '@renderer/ipc'
 import { toast } from '@renderer/services/toast'
 import { checkEntityImageSize, prepareEntityImageBytes } from '@renderer/utils/image'
@@ -30,7 +30,7 @@ import { EmojiPicker } from './EmojiPicker'
 const PROFILE_AVATAR_SIZE = 112
 
 export function UserProfileEditor() {
-  const [userName, setUserName] = usePreference('app.user.name')
+  const [userName, setUserName] = useUserName()
   const [isEditingUserName, setIsEditingUserName] = useState(false)
   const [isSavingUserName, setIsSavingUserName] = useState(false)
   const savingUserName = useRef(false)
@@ -233,7 +233,7 @@ export function UserProfileEditor() {
           onClick={startEditingUserName}
           size="sm"
           variant="link">
-          <span className="truncate">{userName || t('settings.general.user_name.placeholder')}</span>
+          <span className="truncate">{userName}</span>
         </Button>
       )}
     </ColFlex>

@@ -906,7 +906,7 @@
         {
           "originalKey": "userName",
           "type": "string",
-          "defaultValue": "",
+          "defaultValue": "西农er",
           "status": "classified",
           "category": "preferences",
           "targetKey": "app.user.name"
@@ -1100,7 +1100,7 @@
         {
           "originalKey": "autoCheckUpdate",
           "type": "boolean",
-          "defaultValue": true,
+          "defaultValue": false,
           "status": "classified",
           "category": "preferences",
           "targetKey": "app.dist.auto_update.enabled"

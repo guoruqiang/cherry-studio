@@ -29,8 +29,8 @@ import { WebSearchPreferenceUpgradeSeeder } from './seeders/WebSearchPreferenceU
 /**
  * All seeders in execution order.
  *
- * Keep CherryAiDefaultModelSeeder before DefaultAssistantSeeder because the
- * seeded assistant references the CherryAI default model (FK to user_model).
+ * Seed provider rows first, then configure default models before creating
+ * the assistant that references the selected chat model (FK to user_model).
  *
  * To add a new seeder: create an ISeeder class, add it to this array.
  * No changes to DbService needed.

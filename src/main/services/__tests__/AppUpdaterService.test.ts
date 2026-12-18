@@ -1,6 +1,6 @@
 import type { UpdateInfo } from 'builder-util-runtime'
 import { CancellationError, HttpError } from 'builder-util-runtime'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { loggerErrorMock, netFetchMock, releaseNotesCheckMock, releaseNotesUpdaterInstances, trackAppUpdateMock } =
   vi.hoisted(() => ({
@@ -129,7 +129,12 @@ import { AppUpdaterService, classifyUpdateFailure } from '../AppUpdaterService'
 describe('AppUpdaterService', () => {
   let appUpdater: AppUpdaterService
 
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   beforeEach(() => {
+    vi.stubEnv('CHERRY_STUDIO_ENABLE_UPDATES', 'true')
     vi.clearAllMocks()
     MockMainPreferenceServiceUtils.resetMocks()
     MockMainPreferenceServiceUtils.setPreferenceValue('app.dist.test_plan.enabled', false)
@@ -146,6 +151,16 @@ describe('AppUpdaterService', () => {
     autoUpdater.allowDowngrade = false
     autoUpdater.disableDifferentialDownload = false
     appUpdater = new AppUpdaterService()
+  })
+
+  it('leaves the official feed alone in a default NWAFUER installation', async () => {
+    vi.stubEnv('CHERRY_STUDIO_ENABLE_UPDATES', undefined)
+
+    await expect(appUpdater.checkForUpdates()).resolves.toMatchObject({ updateInfo: null })
+    await expect(appUpdater.queryUpdateAvailability()).resolves.toEqual({ status: 'unsupported' })
+    await expect(appUpdater.getLatestReleaseNotes()).resolves.toBeNull()
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(releaseNotesCheckMock).not.toHaveBeenCalled()
   })
 
   describe('upgrade release notes', () => {

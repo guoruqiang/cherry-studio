@@ -17,6 +17,7 @@ import { CHERRYAI_PROVIDER_ID, isManagedCherryCloudModel } from '@shared/data/pr
 import { OPENAI_CODEX_PROVIDER_ID } from '@shared/data/presets/codex'
 import { GROK_CLI_PROVIDER_ID } from '@shared/data/presets/grokCli'
 import { LOCAL_EMBEDDING_PROVIDER_ID } from '@shared/data/presets/localEmbedding'
+import { isNwafuerProvider, NWAFUER_API_BASE_URL } from '@shared/data/presets/nwafuer'
 import type { EndpointType, Model } from '@shared/data/types/model'
 import { ENDPOINT_TYPE } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
@@ -850,8 +851,16 @@ function mapCherryinEndpointType(epType: string | undefined): CherryInProviderSe
 
 function buildCherryinConfig(ctx: BuilderContext): ProviderConfig {
   const provider = ctx.actualProvider
-  const anthropicBaseURL = formatApiHost(provider.endpointConfigs?.[ENDPOINT_TYPE.ANTHROPIC_MESSAGES]?.baseUrl)
-  const geminiBaseURL = formatApiHost(getBaseUrl(provider, ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT), true, 'v1beta')
+  // Old records can mix registry defaults with a customized chat host. Keep the same credential on one origin.
+  const gateway = isNwafuerProvider(provider) ? NWAFUER_API_BASE_URL : undefined
+  const anthropicBaseURL = formatApiHost(
+    gateway ?? provider.endpointConfigs?.[ENDPOINT_TYPE.ANTHROPIC_MESSAGES]?.baseUrl
+  )
+  const geminiBaseURL = formatApiHost(
+    gateway ?? getBaseUrl(provider, ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT),
+    true,
+    'v1beta'
+  )
 
   const cherryinEndpointType = mapCherryinEndpointType(ctx.endpointType)
 
@@ -860,6 +869,7 @@ function buildCherryinConfig(ctx: BuilderContext): ProviderConfig {
     endpoint: ctx.endpoint,
     providerSettings: {
       ...ctx.baseConfig,
+      baseURL: gateway ? formatApiHost(gateway) : ctx.baseConfig.baseURL,
       endpointType: cherryinEndpointType,
       anthropicBaseURL,
       geminiBaseURL,

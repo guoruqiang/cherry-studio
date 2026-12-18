@@ -37,6 +37,12 @@ import { DataApiError, DataApiErrorFactory, ErrorCode } from '@shared/data/api/e
 import type { OrderBatchRequest, OrderRequest } from '@shared/data/api/schemas/_endpointHelpers'
 import type { CreateProviderDto, ListProvidersQuery, UpdateProviderDto } from '@shared/data/api/schemas/providers'
 import { isManagedCherryProviderId } from '@shared/data/presets/cherryai'
+import {
+  isNwafuerProvider,
+  NWAFUER_PROVIDER_ID,
+  NWAFUER_PROVIDER_NAME,
+  NWAFUER_WEBSITES
+} from '@shared/data/presets/nwafuer'
 import type { FileEntryId } from '@shared/data/types/file'
 import type { EndpointType } from '@shared/data/types/model'
 import type {
@@ -288,6 +294,7 @@ function rowToRuntimeProvider(
   const providerRegistryService = getDataService('ProviderRegistryService')
   const presetMetadata =
     metadata ?? providerRegistryService.getProviderDisplayMetadata(row.providerId, row.presetProviderId)
+  const nwafuer = isNwafuerProvider({ id: row.providerId, endpointConfigs: row.endpointConfigs ?? undefined })
 
   // Process API keys (strip actual key values for security)
   // oxlint-disable-next-line no-unused-vars
@@ -322,8 +329,8 @@ function rowToRuntimeProvider(
     // Preset icon key stays on `logo`, an uploaded one on `logoSrc` — mutually exclusive.
     logo: row.logoKey ?? undefined,
     logoSrc: logoFileId ? application.get('FileManager').getUrl(logoFileId) : undefined,
-    description: presetMetadata.description,
-    websites: presetMetadata.websites,
+    description: nwafuer ? NWAFUER_PROVIDER_NAME : presetMetadata.description,
+    websites: nwafuer ? NWAFUER_WEBSITES : presetMetadata.websites,
     availableInEditions: presetMetadata.availableInEditions,
     // Registry-owned connection facts (adapterFamily, modelsApiUrls, the
     // endpoint-type key set) resolve from the CURRENT registry at read time
@@ -568,6 +575,8 @@ class ProviderService {
       const [current] = tx
         .select({
           ...providerAvailabilityColumns,
+          apiKeys: userProviderTable.apiKeys,
+          authConfig: userProviderTable.authConfig,
           endpointConfigs: userProviderTable.endpointConfigs,
           providerSettings: userProviderTable.providerSettings
         })
@@ -595,6 +604,17 @@ class ProviderService {
           current.presetProviderId,
           current.endpointConfigs
         )
+        if (
+          providerId === NWAFUER_PROVIDER_ID &&
+          (current.apiKeys?.length || current.authConfig?.type === 'oauth') &&
+          isNwafuerProvider({ id: providerId, endpointConfigs: current.endpointConfigs ?? undefined }) !==
+            isNwafuerProvider({ id: providerId, endpointConfigs: updates.endpointConfigs ?? undefined })
+        ) {
+          throw DataApiErrorFactory.invalidOperation(
+            'change provider host',
+            'remove existing credentials before switching services'
+          )
+        }
       }
       if (dto.authConfig !== undefined) updates.authConfig = dto.authConfig
       const presetMetadata =

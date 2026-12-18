@@ -7,7 +7,12 @@ import type { CherryInBalance, CherryInProfile } from '@shared/ipc/schemas/cherr
 import { isSensitiveKey, REDACTED, redactSecretText } from '@shared/utils/redaction'
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
-import { CherryInOAuthServiceError, validateCherryInApiHost } from './CherryInOAuthConfig'
+import {
+  CHERRYIN_CONFIG,
+  CherryInOAuthServiceError,
+  getCherryInOAuthIssuer,
+  validateCherryInApiHost
+} from './CherryInOAuthConfig'
 import { describeOAuthError, OAuthTransientError } from './errors'
 
 const logger = loggerService.withContext('CherryInOAuthService')
@@ -63,7 +68,9 @@ export class CherryInOAuthService {
     validateCherryInApiHost(apiHost)
   }
 
-  public getToken = async (apiHost = 'https://open.cherryin.ai'): Promise<string | null> => {
+  public getToken = async (
+    apiHost = getCherryInOAuthIssuer() ?? CHERRYIN_CONFIG.ALLOWED_HOSTS[0]
+  ): Promise<string | null> => {
     this.validateApiHost(apiHost)
     try {
       const credentials = await application
@@ -160,6 +167,7 @@ export class CherryInOAuthService {
         input: `${apiHost}${endpoint}`,
         init: {
           ...options,
+          redirect: 'error',
           headers: {
             ...options.headers,
             Authorization: `Bearer ${creds.accessToken}`,
@@ -256,6 +264,7 @@ export class CherryInOAuthService {
         try {
           await net.fetch(`${apiHost}/oauth2/revoke`, {
             method: 'POST',
+            redirect: 'error',
             headers: {
               'Content-Type': 'application/x-www-form-urlencoded'
             },

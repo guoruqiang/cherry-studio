@@ -121,6 +121,25 @@ describe('ProviderSettingsPage', () => {
     expect(refetch).toHaveBeenCalledOnce()
   })
 
+  it('selects NWAFUER by default without blocking other providers or custom setup', async () => {
+    useProvidersMock.mockReturnValue({
+      providers: [
+        ...providers,
+        {
+          id: 'cherryin',
+          name: 'NWAFUER',
+          endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } }
+        }
+      ],
+      hasLoaded: true
+    })
+    render(<ProviderSettingsPage />)
+    expect(await screen.findByText('provider-setting-cherryin')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'create-custom-with-key' })).toBeVisible()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'select-anthropic' }))
+    expect(await screen.findByText('provider-setting-anthropic')).toBeVisible()
+  })
+
   it('keeps stale provider data visible when background revalidation fails', async () => {
     useProvidersMock.mockReturnValue({
       providers,

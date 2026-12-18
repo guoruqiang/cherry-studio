@@ -1020,6 +1020,26 @@ describe('providerToAiSdkConfig — builder dispatch matrix', () => {
   })
 
   describe('CherryIn routing (default chat endpoint upgrades to cherryin-chat variant)', () => {
+    it('keeps NWAFUER requests on its gateway when a legacy protocol still has the official URL', async () => {
+      const provider = makeProvider({
+        id: 'cherryin',
+        defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
+        endpointConfigs: {
+          [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: { baseUrl: 'https://api.nwafu-ai.cn/v1', adapterFamily: 'cherryin' },
+          [ENDPOINT_TYPE.ANTHROPIC_MESSAGES]: { baseUrl: 'https://open.cherryin.net', adapterFamily: 'cherryin' },
+          [ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT]: { baseUrl: 'https://open.cherryin.net', adapterFamily: 'cherryin' }
+        }
+      })
+      const model = makeModel({ id: 'cherryin::deepseek-chat', apiModelId: 'deepseek-chat' })
+      const config = await providerToAiSdkConfig(provider, model)
+      expect(config.providerSettings).toMatchObject({
+        baseURL: 'https://api.nwafu-ai.cn/v1',
+        anthropicBaseURL: 'https://api.nwafu-ai.cn/v1',
+        geminiBaseURL: 'https://api.nwafu-ai.cn/v1beta',
+        endpointType: 'openai'
+      })
+    })
+
     it('routes the default cherryin chat endpoint to buildCherryinConfig, not the generic builder (REGRESSION)', async () => {
       // The resolver upgrades the default OpenAI chat endpoint to the `cherryin-chat` variant,
       // so the old `id === 'cherryin'` dispatch row never matched and the request fell through

@@ -23,10 +23,10 @@ import {
   DropdownMenuTrigger
 } from '@cherrystudio/ui'
 import { usePersistCache } from '@data/hooks/useCache'
-import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import useAvatar from '@renderer/hooks/useAvatar'
 import { useCherryCloudSubscribeReminder } from '@renderer/hooks/useCherryCloudPlans'
+import { useUserName } from '@renderer/hooks/useUserName'
 
 import { useNotificationCenter } from '../NotificationCenter'
 import { getSidebarLayout, normalizeSidebarWidth, type SidebarUser } from '../Sidebar'
@@ -38,7 +38,7 @@ const logger = loggerService.withContext('UserAccountMenu')
 
 export function useAccountTrigger(mode: 'sidebar' | 'tabs') {
   const { t } = useTranslation()
-  const [userName] = usePreference('app.user.name')
+  const [userName] = useUserName()
   const avatar = useAvatar()
   const hasUnread = useNotificationCenter()?.hasUnread
   const showSubscribeDot = useCherryCloudSubscribeReminder()
@@ -50,7 +50,7 @@ export function useAccountTrigger(mode: 'sidebar' | 'tabs') {
     .filter(Boolean)
     .join(' · ')
   const user: SidebarUser = {
-    name: userName || t('chat.user', { defaultValue: t('export.user', { defaultValue: 'User' }) }),
+    name: userName,
     avatar,
     indicator: description ? (
       <span className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-destructive">

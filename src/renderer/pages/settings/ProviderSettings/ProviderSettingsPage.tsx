@@ -8,6 +8,7 @@ import { usePersistCache } from '@data/hooks/useCache'
 import { useProviders } from '@renderer/hooks/useProvider'
 import type { AppRouter } from '@renderer/types/router'
 import { isProviderSettingsListVisibleProvider } from '@renderer/utils/providerSettings'
+import { isNwafuerProvider } from '@shared/data/presets/nwafuer'
 import type { Provider } from '@shared/data/types/provider'
 
 import type { ProviderApiSetupInitialStep } from './ConnectionSettings/ProviderApiSetupDialog'
@@ -101,7 +102,7 @@ function ProviderSettingsContent({ rawProviders }: ProviderSettingsContentProps)
     // load; the fallback must not race it to visibleProviders[0]
     if (search.id) return
     if (!selectedProviderId && visibleProviders[0]) {
-      setSelectedProviderId(visibleProviders[0].id)
+      setSelectedProviderId((visibleProviders.find(isNwafuerProvider) ?? visibleProviders[0]).id)
       return
     }
 

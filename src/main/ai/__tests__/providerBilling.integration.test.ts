@@ -876,6 +876,37 @@ describe('provider billing through AiService and the real SDK', () => {
     }
   )
 
+  it('sends NWAFUER image edits as multipart to the configured origin and returns the created file', async () => {
+    const uniqueModelId = addCherryInModel(
+      'openai/gpt-image-2.5-flare',
+      'gpt-image-2-5-flare',
+      ENDPOINT_TYPE.OPENAI_IMAGE_EDIT
+    )
+    dbh.db
+      .update(userProviderTable)
+      .set({
+        endpointConfigs: { [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: { baseUrl: 'https://api.nwafu-ai.cn' } }
+      })
+      .where(eq(userProviderTable.providerId, 'cherryin'))
+      .run()
+    const file = { id: 'edit', origin: 'internal', ext: 'png', name: 'img', size: 3, createdAt: 0 }
+    MockApplicationUtils.setService('FileManager', { createInternalEntry: vi.fn().mockResolvedValue(file) })
+    transport.mockResolvedValueOnce(Response.json({ data: [{ b64_json: 'aW1hZ2U=' }] }))
+    const service = new (AiService as unknown as new () => AiService)()
+    const result = await service.generateImage({
+      ...request,
+      uniqueModelId,
+      paramValues: {},
+      cleanupPolicy: 'manual',
+      inputImages: ['data:image/png;base64,aW1hZ2U=']
+    })
+    expect(result.files).toEqual([file])
+    const [url, init] = transport.mock.calls[0]
+    expect(String(url)).toBe('https://api.nwafu-ai.cn/v1/images/edits')
+    expect(init?.body).toBeInstanceOf(FormData)
+    expect(new Headers(init?.headers).get('content-type')).toBeNull()
+  })
+
   it.each([
     [ENDPOINT_TYPE.OPENAI_IMAGE_GENERATION, 'openai/gpt-image-1', 'gpt-image-1', 0, 120, 0.00356, 2],
     [ENDPOINT_TYPE.OPENAI_IMAGE_GENERATION, 'openai/gpt-image-2', 'gpt-image-2', 0, 0, 0.0019, 1],

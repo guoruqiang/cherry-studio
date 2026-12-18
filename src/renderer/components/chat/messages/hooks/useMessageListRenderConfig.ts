@@ -2,9 +2,10 @@ import { useCallback, useMemo } from 'react'
 
 import { usePreference } from '@data/hooks/usePreference'
 import type { MessageRenderConfigUpdate } from '@renderer/components/chat/messages/types'
+import { useUserName } from '@renderer/hooks/useUserName'
 
 export function useMessageListRenderConfig() {
-  const [userName] = usePreference('app.user.name')
+  const [userName] = useUserName()
   const [narrowMode] = usePreference('chat.narrow_mode')
   const [messageStyle] = usePreference('chat.message.style')
   const [messageFont] = usePreference('chat.message.font')

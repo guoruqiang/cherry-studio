@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
 
 import { usePreference } from '@data/hooks/usePreference'
-import UserAvatar from '@renderer/assets/images/avatar.svg'
+import UserAvatar from '@renderer/assets/images/avatar.png'
 import { ipcApi } from '@renderer/ipc'
 import type { FileEntryId } from '@shared/data/types/file'
 import { STORED_FILE_REF_PREFIX } from '@shared/data/types/file'
 import { toFileUrl } from '@shared/utils/file'
-
-import { useTheme } from './useTheme'
 
 /** The `file_entry` id of an uploaded avatar (`file:<id>`), or undefined for emoji / default. */
 function avatarStoredId(avatar: string | undefined): FileEntryId | undefined {
@@ -27,9 +25,6 @@ function avatarStoredId(avatar: string | undefined): FileEntryId | undefined {
  */
 export default function useAvatar(): string {
   const [avatar] = usePreference('app.user.avatar')
-  const { theme } = useTheme()
-  // The fragment selects the dark palette inside the bundled SVG.
-  const defaultAvatar = theme === 'dark' ? `${UserAvatar}#dark` : UserAvatar
   const [resolvedSrc, setResolvedSrc] = useState<string>()
 
   const storedId = avatarStoredId(avatar)
@@ -54,6 +49,6 @@ export default function useAvatar(): string {
     }
   }, [storedId])
 
-  if (storedId) return resolvedSrc ?? defaultAvatar
-  return avatar || defaultAvatar
+  if (storedId) return resolvedSrc ?? UserAvatar
+  return avatar || UserAvatar
 }

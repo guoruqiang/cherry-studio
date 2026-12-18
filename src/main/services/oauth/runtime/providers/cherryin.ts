@@ -2,7 +2,12 @@ import { net } from 'electron'
 
 import { SystemProviderIds } from '@shared/utils/systemProviderId'
 
-import { ApiKeysResponseSchema, CHERRYIN_CONFIG, validateCherryInApiHost } from '../../CherryInOAuthConfig'
+import {
+  ApiKeysResponseSchema,
+  CHERRYIN_CONFIG,
+  getCherryInOAuthIssuer,
+  validateCherryInApiHost
+} from '../../CherryInOAuthConfig'
 import { OAuthServiceError } from '../../errors'
 import { PkceOAuthClient } from '../PkceOAuthClient'
 import type { OAuthAccount, OAuthRuntimeProviderContext, OAuthRuntimeProviderDefinition } from '../types'
@@ -19,7 +24,7 @@ export interface CherryInSignInResult extends OAuthAccount {
 const API_KEYS_HTTP_TIMEOUT_MS = 30_000
 
 function resolveCherryInContext(context?: CherryInOAuthContext): { oauthServer: string; apiHost: string } {
-  const oauthServer = context?.oauthServer ?? CHERRYIN_CONFIG.ALLOWED_HOSTS[0]
+  const oauthServer = context?.oauthServer ?? getCherryInOAuthIssuer() ?? CHERRYIN_CONFIG.ALLOWED_HOSTS[0]
   validateCherryInApiHost(oauthServer)
 
   const apiHost = context?.apiHost ?? oauthServer
@@ -30,6 +35,7 @@ function resolveCherryInContext(context?: CherryInOAuthContext): { oauthServer: 
 async function fetchCherryInApiKeys(accessToken: string, apiHost: string): Promise<string> {
   const response = await net.fetch(`${apiHost}/api/v1/oauth/tokens`, {
     method: 'GET',
+    redirect: 'error',
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(API_KEYS_HTTP_TIMEOUT_MS)
   })
@@ -61,6 +67,7 @@ export const cherryInOAuthProvider = {
     const tokenHost = context?.oauthServer ?? apiHost
     return new PkceOAuthClient({
       clientId: CHERRYIN_CONFIG.CLIENT_ID,
+      sessionIssuer: getCherryInOAuthIssuer(),
       authorizeUrl: `${oauthServer}/oauth2/auth`,
       tokenUrl: `${tokenHost}/oauth2/token`,
       redirectUri: CHERRYIN_CONFIG.REDIRECT_URI,
@@ -69,6 +76,8 @@ export const cherryInOAuthProvider = {
   },
   afterPersistTokens: async (tokenData, context) => {
     const { apiHost } = resolveCherryInContext(context)
-    return { apiKeys: await fetchCherryInApiKeys(tokenData.access_token, apiHost) }
+    const apiKeys = await fetchCherryInApiKeys(tokenData.access_token, apiHost)
+    validateCherryInApiHost(apiHost)
+    return { apiKeys }
   }
 } satisfies OAuthRuntimeProviderDefinition<CherryInOAuthContext, Pick<CherryInSignInResult, 'apiKeys'>>

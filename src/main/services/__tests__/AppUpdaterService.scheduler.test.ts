@@ -105,6 +105,7 @@ describe('AppUpdaterService — auto update-check scheduling', () => {
   let prefValues: Record<string, unknown>
 
   beforeEach(async () => {
+    vi.stubEnv('CHERRY_STUDIO_ENABLE_UPDATES', 'true')
     vi.clearAllMocks()
     BaseService.resetInstances()
     setPackaged(true)
@@ -168,6 +169,7 @@ describe('AppUpdaterService — auto update-check scheduling', () => {
     await scheduler._doStop()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     BaseService.resetInstances()
   })
 
@@ -241,6 +243,14 @@ describe('AppUpdaterService — auto update-check scheduling', () => {
     await vi.waitFor(() => expect(releaseMarker(release.version)?.value).toBe(true))
     available?.(release)
     expect(mockNotificationService.publish).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a carried-over auto-update preference without explicit opt-in', async () => {
+    vi.stubEnv('CHERRY_STUDIO_ENABLE_UPDATES', undefined)
+    await appUpdater._doAllReady()
+    expect(scheduler.has(SCHEDULE_ID)).toBe(false)
+    expect(autoUpdater.autoDownload).toBe(false)
+    expect(autoUpdater.autoInstallOnAppQuit).toBe(false)
   })
 
   it('skips the check while disabled but keeps the loop alive and resumes when re-enabled', async () => {

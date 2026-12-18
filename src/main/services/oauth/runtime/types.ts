@@ -11,6 +11,7 @@ export interface OAuthTokenCredentials {
 }
 
 export interface OAuthTokenStoreData {
+  issuer?: string
   accessToken?: string
   refreshToken?: string
   expiresAt?: number

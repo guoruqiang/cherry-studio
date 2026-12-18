@@ -56,6 +56,7 @@ import type { StoredEndpointConfigOverride } from '@data/db/schemas/userProvider
 import { loggerService } from '@logger'
 import { ErrorCode, isDataApiError } from '@shared/data/api/errors'
 import type { ProviderPreset, ProviderPresetField } from '@shared/data/api/schemas/providers'
+import { isNwafuerApiUrl, isNwafuerProvider, NWAFUER_API_BASE_URL } from '@shared/data/presets/nwafuer'
 import type {
   Currency,
   ImageGenerationSupport,
@@ -979,6 +980,8 @@ class ProviderRegistryService {
 
       if (!rowConfigs && !presetConfigs) return null
 
+      // A partially imported NWAFUER profile must not inherit CherryIN's API or model-list hosts.
+      const nwafuer = isNwafuerProvider({ id: providerId, endpointConfigs: rowConfigs ?? undefined })
       const keys = new Set([...Object.keys(presetConfigs ?? {}), ...Object.keys(rowConfigs ?? {})]) as Set<EndpointType>
       const merged: Partial<Record<EndpointType, EndpointConfig>> = {}
       for (const ep of keys) {
@@ -988,9 +991,12 @@ class ProviderRegistryService {
         const config: EndpointConfig = {
           adapterFamily: presetConfig?.adapterFamily ?? rowConfig?.adapterFamily ?? inferAdapterFamily(ep)
         }
-        const baseUrl = rowConfig?.baseUrl ?? presetConfig?.baseUrl
+        const baseUrl =
+          nwafuer && !isNwafuerApiUrl(rowConfig?.baseUrl)
+            ? NWAFUER_API_BASE_URL
+            : (rowConfig?.baseUrl ?? presetConfig?.baseUrl)
         if (baseUrl !== undefined) config.baseUrl = baseUrl
-        if (presetConfig?.modelsApiUrls !== undefined) config.modelsApiUrls = presetConfig.modelsApiUrls
+        if (!nwafuer && presetConfig?.modelsApiUrls !== undefined) config.modelsApiUrls = presetConfig.modelsApiUrls
         // Dialect merges per key: the row states only the deviations the user found.
         const dialect = { ...presetConfig?.dialect, ...rowConfig?.dialect }
         if (Object.keys(dialect).length > 0) config.dialect = dialect

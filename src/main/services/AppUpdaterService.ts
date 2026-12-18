@@ -146,7 +146,7 @@ export class AppUpdaterService extends BaseService {
     // Packaged builds use app-update.yml generated from electron-builder.yml;
     // development uses the repository's dev-app-update.yml.
     autoUpdater.forceDevUpdateConfig = !app.isPackaged
-    autoUpdater.autoDownload = application.get('PreferenceService').get('app.dist.auto_update.enabled')
+    autoUpdater.autoDownload = false
     // Never auto-install on quit - user must explicitly click "Install Now"
     // Auto-install on quit can cause issues: unexpected updates on restart,
     // corruption if system shuts down during install, or app uninstall on force shutdown
@@ -182,7 +182,7 @@ export class AppUpdaterService extends BaseService {
 
     // Development builds skip automatic checks but still support manual checks.
     // Portable builds do not perform update checks.
-    if (!app.isPackaged || this.isPortable()) {
+    if (!app.isPackaged || !this.canCheckForUpdates()) {
       return
     }
     this.scheduleNextUpdateCheck(INITIAL_CHECK_DELAY_MS)
@@ -342,7 +342,7 @@ export class AppUpdaterService extends BaseService {
     | { status: 'current'; currentVersion: string }
     | { status: 'available'; currentVersion: string; version: string }
   > {
-    if (this.isPortable()) return { status: 'unsupported' }
+    if (!this.canCheckForUpdates()) return { status: 'unsupported' }
     const { currentVersion, updateChannel, updateHeaders } = await this.getUpdateRequest()
     const updater = new ReleaseNotesUpdater()
     updater.logger = logger as Logger
@@ -360,6 +360,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   public async getLatestReleaseNotes(): Promise<ReleaseNotesEntry | null> {
+    if (!this.canCheckForUpdates()) return null
     try {
       const { updateChannel, updateHeaders } = await this.getUpdateRequest()
       const updater = new ReleaseNotesUpdater()
@@ -426,6 +427,11 @@ export class AppUpdaterService extends BaseService {
     }
   }
 
+  // A preference imported from the official build must not replace this distribution.
+  private canCheckForUpdates(): boolean {
+    return process.env.CHERRY_STUDIO_ENABLE_UPDATES === 'true' && !this.isPortable()
+  }
+
   private isPortable(): boolean {
     return isWin && 'PORTABLE_EXECUTABLE_DIR' in process.env
   }
@@ -439,15 +445,14 @@ export class AppUpdaterService extends BaseService {
    * broadcast (see `registerAutoUpdaterListeners`), not the return value.
    */
   private async performUpdateCheck() {
-    void application.get('AnalyticsService').trackAppUpdate()
-
-    if (this.isPortable()) {
+    if (!this.canCheckForUpdates()) {
       return {
         currentVersion: app.getVersion(),
         updateInfo: null
       }
     }
 
+    void application.get('AnalyticsService').trackAppUpdate()
     await this.configureUpdaterForCheck()
 
     this.updateCheckResult = await autoUpdater.checkForUpdates()
@@ -520,6 +525,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   public quitAndInstall() {
+    if (!this.canCheckForUpdates()) return
     application.markQuitting()
     setImmediate(() => autoUpdater.quitAndInstall(true, true))
   }

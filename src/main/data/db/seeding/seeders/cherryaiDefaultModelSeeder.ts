@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { ENDPOINT_TYPE } from '@cherrystudio/provider-registry'
+import { appStateTable } from '@data/db/schemas/appState'
 import { preferenceTable } from '@data/db/schemas/preference'
 import type { InsertUserModelRow } from '@data/db/schemas/userModel'
 import { userModelTable } from '@data/db/schemas/userModel'
@@ -20,15 +21,24 @@ import {
   CHERRYAI_PROVIDER_ID,
   CHERRYAI_PROVIDER_NAME
 } from '@shared/data/presets/cherryai'
-import type { ModelCapability } from '@shared/data/types/model'
+import {
+  isNwafuerProvider,
+  NWAFUER_API_BASE_URL,
+  NWAFUER_DEFAULT_MODEL_ID,
+  NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
+  NWAFUER_PROVIDER_ID,
+  NWAFUER_PROVIDER_NAME
+} from '@shared/data/presets/nwafuer'
+import type { ModelCapability, UniqueModelId } from '@shared/data/types/model'
 
 import type { DbType, ISeeder } from '../../types'
 import { hashObject } from '../hashObject'
+import { BOOTSTRAP_MARKER_KEY } from '../SeedRunner'
 
 const logger = loggerService.withContext('CherryAiDefaultModelSeeder')
 
 // Bump when the repair logic changes so existing installs re-run it once.
-const SEEDER_REVISION = 1
+const SEEDER_REVISION = 3
 const MANAGED_CHERRY_PROVIDER_IDS = [CHERRYAI_PROVIDER_ID, CHERRY_CLOUD_PROVIDER_ID]
 
 const DEFAULT_MODEL_PREFERENCE_SCOPE = 'default' as const
@@ -44,7 +54,70 @@ type CherryAiDefaultModelRow = Omit<InsertUserModelRow, 'orderKey'>
 type DefaultModelPreferenceRow = {
   scope: typeof DEFAULT_MODEL_PREFERENCE_SCOPE
   key: (typeof DEFAULT_MODEL_PREFERENCE_KEYS)[number]
-  value: typeof CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+  value: UniqueModelId
+}
+
+const nwafuerDefaults = {
+  name: NWAFUER_PROVIDER_NAME,
+  isEnabled: true,
+  defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
+  endpointConfigs: {
+    [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: { baseUrl: NWAFUER_API_BASE_URL },
+    [ENDPOINT_TYPE.OPENAI_RESPONSES]: { baseUrl: NWAFUER_API_BASE_URL },
+    [ENDPOINT_TYPE.ANTHROPIC_MESSAGES]: { baseUrl: NWAFUER_API_BASE_URL },
+    [ENDPOINT_TYPE.GOOGLE_GENERATE_CONTENT]: { baseUrl: NWAFUER_API_BASE_URL }
+  }
+}
+
+const nwafuerModel = {
+  id: NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
+  providerId: NWAFUER_PROVIDER_ID,
+  modelId: NWAFUER_DEFAULT_MODEL_ID,
+  name: NWAFUER_DEFAULT_MODEL_ID,
+  group: 'DeepSeek',
+  capabilities: [],
+  endpointTypes: [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS],
+  supportsStreaming: true
+} satisfies Omit<InsertUserModelRow, 'orderKey'>
+
+function prepareNwafuerDefaultTx(tx: TxLike): boolean {
+  const provider = tx
+    .select()
+    .from(userProviderTable)
+    .where(eq(userProviderTable.providerId, NWAFUER_PROVIDER_ID))
+    .get()
+  if (!provider) return false
+
+  const modelScope = eq(userModelTable.providerId, NWAFUER_PROVIDER_ID)
+  const hasModels = !!tx.select({ id: userModelTable.id }).from(userModelTable).where(modelScope).limit(1).get()
+  if (!isNwafuerProvider({ id: provider.providerId, endpointConfigs: provider.endpointConfigs ?? undefined })) {
+    // A configured CherryIN account must never start sending credentials to a different origin.
+    if (
+      tx
+        .select({ key: appStateTable.key })
+        .from(appStateTable)
+        .where(eq(appStateTable.key, BOOTSTRAP_MARKER_KEY))
+        .get() ||
+      provider.presetProviderId !== NWAFUER_PROVIDER_ID ||
+      provider.name !== 'CherryIN' ||
+      provider.isEnabled ||
+      provider.apiKeys?.length ||
+      provider.authConfig ||
+      provider.endpointConfigs ||
+      provider.defaultChatEndpoint ||
+      provider.providerSettings ||
+      provider.logoKey ||
+      hasModels
+    )
+      return false
+
+    tx.update(userProviderTable).set(nwafuerDefaults).where(eq(userProviderTable.providerId, NWAFUER_PROVIDER_ID)).run()
+  }
+
+  if (!hasModels) {
+    insertManyWithOrderKey(tx, userModelTable, [nwafuerModel], { pkColumn: userModelTable.id, scope: modelScope })
+  }
+  return true
 }
 
 function createCherryAiProviderRow(): ManagedCherryProviderRow {
@@ -159,16 +232,16 @@ export function ensureCherryAiDefaultProviderAndModelTx(tx: TxLike): void {
   })
 }
 
-function createDefaultModelPreferenceRows(): DefaultModelPreferenceRow[] {
+function createDefaultModelPreferenceRows(modelId: UniqueModelId): DefaultModelPreferenceRow[] {
   return DEFAULT_MODEL_PREFERENCE_KEYS.map((key) => ({
     scope: DEFAULT_MODEL_PREFERENCE_SCOPE,
     key,
-    value: CHERRYAI_DEFAULT_UNIQUE_MODEL_ID
+    value: modelId
   }))
 }
 
-function ensureDefaultModelPreferencesTx(tx: TxLike): void {
-  for (const { scope, key, value } of createDefaultModelPreferenceRows()) {
+function ensureDefaultModelPreferencesTx(tx: TxLike, modelId: UniqueModelId): void {
+  for (const { scope, key, value } of createDefaultModelPreferenceRows(modelId)) {
     const [existing] = tx
       .select({ value: preferenceTable.value })
       .from(preferenceTable)
@@ -190,13 +263,25 @@ function ensureDefaultModelPreferencesTx(tx: TxLike): void {
 }
 
 function ensureCherryAiDefaultModelSetupTx(tx: TxLike): void {
+  if (prepareNwafuerDefaultTx(tx)) {
+    // The subscription service needs its own FK target, but no managed Qwen model.
+    providerService.batchUpsertTx(tx, [createCherryCloudProviderRow()])
+    // An imported profile may only have custom models, or have disabled the default.
+    const enabledDefault = tx
+      .select({ isEnabled: userModelTable.isEnabled })
+      .from(userModelTable)
+      .where(eq(userModelTable.id, NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
+      .get()
+    if (enabledDefault?.isEnabled) ensureDefaultModelPreferencesTx(tx, NWAFUER_DEFAULT_UNIQUE_MODEL_ID)
+    return
+  }
   ensureCherryAiDefaultProviderAndModelTx(tx)
-  ensureDefaultModelPreferencesTx(tx)
+  ensureDefaultModelPreferencesTx(tx, CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
 }
 
 export class CherryAiDefaultModelSeeder implements ISeeder {
   readonly name = 'cherryaiDefaultModel'
-  readonly description = 'Ensure CherryAI providers, default model, and default model preferences'
+  readonly description = 'Seed NWAFUER defaults or preserve the existing CherryIN setup'
   readonly version: string
 
   constructor() {
@@ -205,7 +290,9 @@ export class CherryAiDefaultModelSeeder implements ISeeder {
       provider: createCherryAiProviderRow(),
       cloudProvider: createCherryCloudProviderRow(),
       model: createCherryAiDefaultModelRow(),
-      preferences: createDefaultModelPreferenceRows()
+      nwafuerDefaults,
+      nwafuerModel,
+      preferences: createDefaultModelPreferenceRows(CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
     })
   }
 

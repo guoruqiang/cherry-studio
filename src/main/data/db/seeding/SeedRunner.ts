@@ -8,7 +8,7 @@ const logger = loggerService.withContext('SeedRunner')
 
 export const SEED_KEY_PREFIX = 'seed:'
 /** Set after the first fully-successful seeding pass; while absent, the database is in its bootstrap window. */
-const BOOTSTRAP_MARKER_KEY = 'seedRunner:bootstrapCompleted'
+export const BOOTSTRAP_MARKER_KEY = 'seedRunner:bootstrapCompleted'
 
 interface SeedJournal {
   version: string

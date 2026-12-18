@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react'
 
 import { resolveProviderIconRef, useIcon } from '@cherrystudio/ui/icons'
+import AppLogo from '@renderer/assets/images/logo.png'
 import { type ProviderAvatarDisplayContext, ProviderAvatarPrimitive } from '@renderer/components/ProviderAvatar'
+import { isNwafuerProvider } from '@shared/data/presets/nwafuer'
 import type { Provider } from '@shared/data/types/provider'
 
 interface ProviderAvatarProps {
-  provider: Pick<Provider, 'id' | 'name' | 'logo' | 'logoSrc'>
+  provider: Pick<Provider, 'id' | 'name' | 'logo' | 'logoSrc' | 'endpointConfigs'>
   size?: number
   className?: string
   style?: CSSProperties
@@ -26,7 +28,7 @@ export function ProviderAvatar({ provider, size, className, style, displayContex
       <ProviderAvatarPrimitive
         providerId={provider.id}
         providerName={provider.name}
-        logo={systemIcon}
+        logo={isNwafuerProvider(provider) ? AppLogo : systemIcon}
         size={size}
         className={className}
         style={style}

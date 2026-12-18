@@ -41,11 +41,19 @@ import { isWin } from '@renderer/utils/platform'
 import { isProtectedBuiltinAgentRole } from '@shared/ai/builtinAgent'
 import type { OnboardingProviderSetupStatus } from '@shared/data/preference/preferenceTypes'
 import { CHERRYAI_DEFAULT_UNIQUE_MODEL_ID, isManagedCherryProviderId } from '@shared/data/presets/cherryai'
+import {
+  isNwafuerProvider,
+  NWAFUER_DEFAULT_UNIQUE_MODEL_ID,
+  NWAFUER_PROVIDER_ID,
+  NWAFUER_PROVIDER_NAME,
+  NWAFUER_WEBSITES
+} from '@shared/data/presets/nwafuer'
 import type { Model, UniqueModelId } from '@shared/data/types/model'
 import type { CherryCloudStatus } from '@shared/ipc/schemas/cherryCloud'
 import { LATEST_PRIVACY_POLICY_VERSION } from '@shared/utils/constants'
 import { defaultLanguage } from '@shared/utils/languages'
 import { isNonChatModel } from '@shared/utils/model'
+import { hasApiKeys } from '@shared/utils/provider'
 
 import { PrivacyPolicyLink } from '../privacy/PrivacyPolicyLink'
 
@@ -57,10 +65,11 @@ interface OnboardingPageProps {
 }
 
 const ENABLE_CHERRY_ACCOUNT_LOGIN = false
+const isOnboardingModel = (model: Model) => !isManagedCherryProviderId(model.providerId) && !isNonChatModel(model)
+
 const CHERRYIN_OAUTH_SERVER = 'https://open.cherryin.ai'
 const CHERRYIN_LOGIN_LOADING_TIMEOUT_MS = 10_000
 const PESSIMISTIC_PREFERENCE_OPTIONS = { optimistic: false } as const
-const isOnboardingModel = (model: Model) => !isManagedCherryProviderId(model.providerId) && !isNonChatModel(model)
 const ONBOARDING_PREFERENCE_KEYS = {
   providerSetupStatus: 'app.onboarding.provider_setup.status',
   dataCollectionEnabled: 'app.privacy.data_collection.enabled',
@@ -87,8 +96,9 @@ export default function OnboardingPage({
     ONBOARDING_PREFERENCE_KEYS,
     PESSIMISTIC_PREFERENCE_OPTIONS
   )
-  const { addApiKey, updateProvider } = useProvider('cherryin')
-  const { syncProviderModels } = useProviderModelSync('cherryin')
+  const { provider, addApiKey, updateProvider } = useProvider(NWAFUER_PROVIDER_ID)
+  const nwafuer = isNwafuerProvider(provider)
+  const { syncProviderModels } = useProviderModelSync(NWAFUER_PROVIDER_ID)
   const { providers: enabledProviders, isLoading: isProvidersLoading } = useProviders({ enabled: true })
   const { models: enabledModels, isLoading: isModelsLoading } = useModels({ enabled: true })
   const { defaultModel, quickModel, translateModel } = useDefaultModel()
@@ -104,7 +114,7 @@ export default function OnboardingPage({
   const cloudStatusRef = useRef<CherryCloudStatus | null>(null)
   const hasRoutedCloudLoginRef = useRef(false)
   const isCnEdition = appEdition === 'cn'
-  const shouldUseCherryAccountLogin = isCnEdition && enableCherryAccountLogin
+  const shouldUseCherryAccountLogin = !nwafuer && isCnEdition && enableCherryAccountLogin
   const {
     status: cloudStatus,
     login: handleCherryCloudLogin,
@@ -114,7 +124,9 @@ export default function OnboardingPage({
   } = useCherryAccountSession(shouldUseCherryAccountLogin)
   cloudStatusRef.current = cloudStatus
   const eligibleProviderIds = new Set(
-    enabledProviders.filter((provider) => !isManagedCherryProviderId(provider.id)).map((provider) => provider.id)
+    enabledProviders
+      .filter((item) => !isManagedCherryProviderId(item.id) && (!isNwafuerProvider(item) || hasApiKeys(item)))
+      .map((item) => item.id)
   )
   const canCompleteModelSetup = [defaultModel, quickModel, translateModel].every(
     (model) => model && eligibleProviderIds.has(model.providerId) && isOnboardingModel(model)
@@ -140,25 +152,30 @@ export default function OnboardingPage({
       : defaultLanguage
   const displayLanguageLabel = appLanguageOptions.find((option) => option.value === displayLanguage)?.label
 
-  const updateSeededAgentModels = useCallback(async (modelId: UniqueModelId) => {
-    const limit = 500
-    let page = 1
-    let total = 0
+  const updateSeededAgentModels = useCallback(
+    async (modelId: UniqueModelId) => {
+      const limit = 500
+      let page = 1
+      let total = 0
 
-    do {
-      const response = await dataApiService.get('/agents', { query: { limit, page } })
-      const officialAgents = response.items.filter(
-        (agent) =>
-          isProtectedBuiltinAgentRole(agent.configuration?.builtin_role) &&
-          (agent.model === null || agent.model === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID)
-      )
-      await Promise.all(
-        officialAgents.map((agent) => dataApiService.patch(`/agents/${agent.id}`, { body: { model: modelId } }))
-      )
-      total = response.total
-      page += 1
-    } while ((page - 1) * limit < total)
-  }, [])
+      do {
+        const response = await dataApiService.get('/agents', { query: { limit, page } })
+        const officialAgents = response.items.filter(
+          (agent) =>
+            isProtectedBuiltinAgentRole(agent.configuration?.builtin_role) &&
+            (agent.model === null ||
+              agent.model === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID ||
+              (nwafuer && agent.model === NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
+        )
+        await Promise.all(
+          officialAgents.map((agent) => dataApiService.patch(`/agents/${agent.id}`, { body: { model: modelId } }))
+        )
+        total = response.total
+        page += 1
+      } while ((page - 1) * limit < total)
+    },
+    [nwafuer]
+  )
 
   const updateSeededResourceModels = useCallback(
     async (model: Model) => {
@@ -166,14 +183,18 @@ export default function OnboardingPage({
         .get('/assistants', { query: { limit: 2 } })
         .then(async ({ items, total }) => {
           const assistant = total === 1 ? items[0] : undefined
-          if (assistant?.modelId === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID) {
+          if (
+            assistant &&
+            (assistant.modelId === CHERRYAI_DEFAULT_UNIQUE_MODEL_ID ||
+              (nwafuer && assistant.modelId === NWAFUER_DEFAULT_UNIQUE_MODEL_ID))
+          ) {
             await dataApiService.patch(`/assistants/${assistant.id}`, { body: { modelId: model.id } })
           }
         })
 
       await Promise.all([assistantUpdate, updateSeededAgentModels(model.id)])
     },
-    [updateSeededAgentModels]
+    [nwafuer, updateSeededAgentModels]
   )
 
   const handleLanguageChange = (value: string) => {
@@ -350,7 +371,7 @@ export default function OnboardingPage({
           await Promise.all(keys.map((key) => addApiKey(key, 'OAuth')))
           await updateProvider({ isEnabled: true })
         },
-        { oauthServer: CHERRYIN_OAUTH_SERVER }
+        { oauthServer: nwafuer ? NWAFUER_WEBSITES.official : CHERRYIN_OAUTH_SERVER }
       )
       if (loginAttemptRef.current !== attemptId) return
       setShowCherryInKeySetup(!apiKeys)
@@ -379,7 +400,7 @@ export default function OnboardingPage({
         setIsLoggingIn(false)
       }
     }
-  }, [addApiKey, syncProviderModels, t, updateProvider])
+  }, [addApiKey, nwafuer, syncProviderModels, t, updateProvider])
 
   const isPrimaryLoginPending = shouldUseCherryAccountLogin ? isCloudAuthorizing : isLoggingIn
   const primaryLoginLabel = shouldUseCherryAccountLogin
@@ -388,7 +409,7 @@ export default function OnboardingPage({
       : isCloudAuthorizing
         ? t('settings.provider.cherry_cloud.signing_in')
         : t('onboarding.welcome.login_cherry_cloud')
-    : t('onboarding.welcome.login_cherryin')
+    : t(nwafuer ? 'onboarding.welcome.login_cherryin_nwafuer' : 'onboarding.welcome.login_cherryin')
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-sidebar text-foreground">
@@ -435,10 +456,18 @@ export default function OnboardingPage({
             {step === 'welcome' && (
               <div className="flex h-full w-full items-center justify-center px-6 pb-20">
                 <div className="flex w-full max-w-[420px] flex-col items-center">
-                  <img src={AppLogo} alt="Cherry Studio" className="size-16 rounded-xl" />
+                  <img
+                    src={AppLogo}
+                    alt={nwafuer ? NWAFUER_PROVIDER_NAME : 'Cherry Studio'}
+                    className="size-16 rounded-xl"
+                  />
                   <div className="mt-5 flex flex-col gap-2 text-center">
-                    <h1 className="m-0 text-2xl font-semibold text-foreground">{t('onboarding.welcome.title')}</h1>
-                    <p className="m-0 text-sm text-muted-foreground">{t('onboarding.welcome.subtitle')}</p>
+                    <h1 className="m-0 text-2xl font-semibold text-foreground">
+                      {t(nwafuer ? 'onboarding.welcome.title_nwafuer' : 'onboarding.welcome.title')}
+                    </h1>
+                    <p className="m-0 text-sm text-muted-foreground">
+                      {t(nwafuer ? 'onboarding.welcome.subtitle_nwafuer' : 'onboarding.welcome.subtitle')}
+                    </p>
                   </div>
                   <div className="mt-8 flex w-full flex-col gap-3">
                     <Button
@@ -462,7 +491,11 @@ export default function OnboardingPage({
                         <p className="text-sm text-muted-foreground">
                           {t('settings.provider.oauth.cherryIn.missing_keys')}
                         </p>
-                        <Button variant="link" onClick={() => void openExternalWebsite(CHERRYIN_API_KEY_URL)}>
+                        <Button
+                          variant="link"
+                          onClick={() =>
+                            void openExternalWebsite(nwafuer ? NWAFUER_WEBSITES.apiKey : CHERRYIN_API_KEY_URL)
+                          }>
                           {t('settings.provider.get_api_key')}
                         </Button>
                       </div>
@@ -486,11 +519,11 @@ export default function OnboardingPage({
                       disabled={isUpdatingPrivacy}
                       onClick={() => void runAfterPrivacyChoice(() => setStep('provider'))}>
                       <KeyRound size={16} />
-                      {t('onboarding.welcome.other_provider')}
+                      {t(nwafuer ? 'onboarding.welcome.other_provider_nwafuer' : 'onboarding.welcome.other_provider')}
                     </Button>
                   </div>
                   <p className="mt-4 mb-0 text-center text-xs text-muted-foreground">
-                    {t('onboarding.welcome.setup_hint')}
+                    {t(nwafuer ? 'onboarding.welcome.setup_hint_nwafuer' : 'onboarding.welcome.setup_hint')}
                   </p>
                 </div>
               </div>

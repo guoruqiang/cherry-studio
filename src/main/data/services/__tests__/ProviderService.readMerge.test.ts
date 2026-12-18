@@ -84,6 +84,58 @@ describe('ProviderService read-time registry merge (#17096)', () => {
     )
   )
 
+  it('keeps imported NWAFUER endpoints and API keys isolated from CherryIN registry defaults', () => {
+    dbh.db
+      .insert(userProviderTable)
+      .values({
+        providerId: 'cherryin',
+        presetProviderId: 'cherryin',
+        name: 'My NWAFUER',
+        orderKey: 'a0',
+        apiKeys: [{ id: 'saved', key: 'nwafuer-key', isEnabled: true }],
+        endpointConfigs: {
+          'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn/v1' },
+          'openai-responses': { baseUrl: 'https://open.cherryin.ai' }
+        }
+      })
+      .run()
+
+    const provider = providerService.getByProviderId('cherryin')
+    expect(provider.name).toBe('My NWAFUER')
+    expect(provider.websites).toMatchObject({
+      official: 'https://gpt.nwafu-ai.cn',
+      apiKey: 'https://gpt.nwafu-ai.cn/console/token',
+      billing: 'https://gpt.nwafu-ai.cn/console/topup'
+    })
+    expect(provider.endpointConfigs?.['openai-chat-completions']?.baseUrl).toBe('https://api.nwafu-ai.cn/v1')
+    expect(provider.endpointConfigs?.['openai-chat-completions']?.modelsApiUrls).toBeUndefined()
+    expect(provider.endpointConfigs?.['google-generate-content']?.baseUrl).toBe('https://api.nwafu-ai.cn')
+    expect(provider.endpointConfigs?.['openai-responses']?.baseUrl).toBe('https://api.nwafu-ai.cn')
+    expect(() => providerService.update('cherryin', { endpointConfigs: {} })).toThrow(/remove existing credentials/)
+    expect(providerService.getByProviderId('cherryin').endpointConfigs).toEqual(provider.endpointConfigs)
+  })
+
+  it('does not switch a saved CherryIN key to NWAFUER through a host update', () => {
+    dbh.db
+      .insert(userProviderTable)
+      .values({
+        providerId: 'cherryin',
+        presetProviderId: 'cherryin',
+        name: 'CherryIN',
+        orderKey: 'a0',
+        apiKeys: [{ id: 'saved', key: 'cherryin-key', isEnabled: false }]
+      })
+      .run()
+
+    expect(() =>
+      providerService.update('cherryin', {
+        endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } }
+      })
+    ).toThrow(/remove existing credentials/)
+    const provider = providerService.getByProviderId('cherryin')
+    expect(provider.endpointConfigs?.['openai-chat-completions']?.baseUrl).toBe('https://open.cherryin.net')
+  })
+
   it.each([null, ENDPOINT_TYPE.ANTHROPIC_MESSAGES])('resolves a saved Ollama provider with endpoint %s', (endpoint) => {
     dbh.db
       .insert(userProviderTable)

@@ -91,6 +91,48 @@ describe('OAuth login with a real callback server and token store', () => {
     })
   })
 
+  it('uses the NWAFUER origin for a new login, isolates legacy sessions and refuses a mixed host', async () => {
+    dbh.db
+      .update(userProviderTable)
+      .set({
+        endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } },
+        authConfig: { type: 'oauth', clientId: 'legacy', accessToken: 'legacy-access', refreshToken: 'legacy-refresh' }
+      })
+      .run()
+    expect(await service.hasToken('cherryin')).toBe(false)
+    await expect(
+      service.signIn('window-a', 'cherryin', 'mixed', {
+        oauthServer: 'https://gpt.nwafu-ai.cn',
+        apiHost: 'https://open.cherryin.ai'
+      })
+    ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/Unauthorized/) } })
+    expect(net.fetch).not.toHaveBeenCalled()
+    expect(shell.openExternal).not.toHaveBeenCalled()
+
+    const login = service.signIn('window-a', 'cherryin', 'owner', { oauthServer: 'https://gpt.nwafu-ai.cn' })
+    void login.catch(() => {})
+    await authorize()
+    await expect(login).resolves.toEqual({ accountId: null, apiKeys: 'private-key' })
+    expect(new URL(vi.mocked(shell.openExternal).mock.calls[0][0]).origin).toBe('https://gpt.nwafu-ai.cn')
+    expect(vi.mocked(net.fetch).mock.calls.map(([url]) => url)).toEqual([
+      'https://gpt.nwafu-ai.cn/oauth2/token',
+      'https://gpt.nwafu-ai.cn/api/v1/oauth/tokens'
+    ])
+    expect(dbh.db.select().from(userProviderTable).get()?.authConfig).toMatchObject({
+      issuer: 'https://gpt.nwafu-ai.cn',
+      accessToken: 'private-token'
+    })
+    expect(await service.hasToken('cherryin')).toBe(true)
+    dbh.db.update(userProviderTable).set({ endpointConfigs: null }).run()
+    expect(await service.hasToken('cherryin')).toBe(false)
+    await expect(
+      service.signIn('window-a', 'cherryin', 'legacy', {
+        oauthServer: 'https://gpt.nwafu-ai.cn'
+      })
+    ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/Unauthorized/) } })
+    expect(shell.openExternal).toHaveBeenCalledOnce()
+  })
+
   it('rejects a second CherryIN login to a different server without interrupting the first', async () => {
     const login = service.signIn('window-a', 'cherryin', 'owner', { apiHost: 'https://open.cherryin.ai' })
     void login.catch(() => {})

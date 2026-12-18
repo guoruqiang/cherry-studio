@@ -14,13 +14,13 @@ import {
   HoverCardContent,
   HoverCardTrigger
 } from '@cherrystudio/ui'
-import { usePreference } from '@data/hooks/usePreference'
 import { CherryCloudQuotaUsage } from '@renderer/components/CherryCloudQuotaUsage'
 import { CommandShortcut } from '@renderer/components/command'
 import { useAppEdition } from '@renderer/hooks/useAppEdition'
 import useAvatar from '@renderer/hooks/useAvatar'
 import { useCherryAccountSession } from '@renderer/hooks/useCherryAccountSession'
 import { useCherryCloudPlans, useCherryCloudSubscribeReminder } from '@renderer/hooks/useCherryCloudPlans'
+import { useUserName } from '@renderer/hooks/useUserName'
 import { openCherryCloudAccountPortal } from '@renderer/services/cherryCloudAccountPortal'
 import { startCherryCloudSubscription } from '@renderer/services/cherryCloudSubscription'
 import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
@@ -39,7 +39,7 @@ export function UserAccountPanel({
   onNotificationsOpen?: () => void
   children?: ReactNode
 }) {
-  const [userName] = usePreference('app.user.name')
+  const [userName] = useUserName()
   const { t } = useTranslation()
   const avatar = useAvatar()
   const {
@@ -86,7 +86,6 @@ export function UserAccountPanel({
         : null
   const cloudSubtitleRole =
     isCloudSignedIn || isAuthorizing ? 'status' : cloudStatusLoadState === 'error' ? 'alert' : undefined
-  const accountDisplayName = userName || t('settings.profile.title')
   const subscriptionLoading =
     cloudStatusLoadState === 'loading' || isAuthorizing || (isCloudSignedIn && !plans && !plansError)
   const subscriptionFailed =
@@ -206,8 +205,8 @@ export function UserAccountPanel({
           )}
         </span>
         <ColFlex className="min-w-0 flex-1 gap-0">
-          <span className="truncate font-medium text-[13px] text-foreground leading-[18px]">{accountDisplayName}</span>
-          {cloudSubtitle && cloudSubtitle !== accountDisplayName ? (
+          <span className="truncate font-medium text-[13px] text-foreground leading-[18px]">{userName}</span>
+          {cloudSubtitle && cloudSubtitle !== userName ? (
             <span role={cloudSubtitleRole} className="truncate text-muted-foreground text-xs leading-4">
               {cloudSubtitle}
             </span>

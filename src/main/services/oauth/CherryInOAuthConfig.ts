@@ -1,5 +1,13 @@
 import * as z from 'zod'
 
+import { providerService } from '@data/services/ProviderService'
+import {
+  isNwafuerProvider,
+  NWAFUER_PROVIDER_ID,
+  NWAFUER_WEBSITE_URL,
+  NWAFUER_API_BASE_URL
+} from '@shared/data/presets/nwafuer'
+
 export const CHERRYIN_CONFIG = {
   CLIENT_ID: '2a348c87-bae1-4756-a62f-b2e97200fd6d',
   ALLOWED_HOSTS: ['https://open.cherryin.ai', 'https://open.cherryin.dev'],
@@ -20,8 +28,15 @@ export class CherryInOAuthServiceError extends Error {
   }
 }
 
+export function getCherryInOAuthIssuer(): string | undefined {
+  return isNwafuerProvider(providerService.getByProviderId(NWAFUER_PROVIDER_ID)) ? NWAFUER_WEBSITE_URL : undefined
+}
+
 export function validateCherryInApiHost(apiHost: string): void {
-  if (!(CHERRYIN_CONFIG.ALLOWED_HOSTS as readonly string[]).includes(apiHost)) {
+  const allowedHosts: readonly string[] = getCherryInOAuthIssuer()
+    ? [NWAFUER_WEBSITE_URL, NWAFUER_API_BASE_URL]
+    : CHERRYIN_CONFIG.ALLOWED_HOSTS
+  if (!allowedHosts.includes(apiHost)) {
     throw new CherryInOAuthServiceError(`Unauthorized API host: ${apiHost}`)
   }
 }

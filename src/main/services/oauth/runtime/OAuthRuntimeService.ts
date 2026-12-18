@@ -139,6 +139,7 @@ export class OAuthRuntimeService extends BaseService {
   private async persistTokens(
     definition: OAuthRuntimeProviderDefinition,
     tokenData: { access_token: string; refresh_token?: string; expires_in?: number },
+    issuer?: string,
     options?: { expectedRefreshToken?: string }
   ): Promise<void> {
     const current = await this.tokenStore.get(definition.providerId)
@@ -146,6 +147,7 @@ export class OAuthRuntimeService extends BaseService {
     await this.tokenStore.set(
       definition.providerId,
       {
+        issuer,
         accessToken: tokenData.access_token,
         refreshToken: tokenData.refresh_token ?? current?.refreshToken,
         expiresAt: tokenData.expires_in ? Date.now() + tokenData.expires_in * 1000 : undefined,
@@ -187,7 +189,7 @@ export class OAuthRuntimeService extends BaseService {
       // is now spent, so a failing post-persist hook must not discard a valid
       // token and force a full re-auth.
       operation.phase = 'persist'
-      await this.persistTokens(definition, tokenData)
+      await this.persistTokens(definition, tokenData, client.sessionIssuer)
       const result = await definition.afterPersistTokens?.(tokenData, context)
       providerService.update(definition.providerId, { isEnabled: true })
       this.logger.info(`${definition.providerId} sign-in succeeded`)
@@ -486,7 +488,7 @@ export class OAuthRuntimeService extends BaseService {
     try {
       const client = await definition.createClient(context)
       const tokenData = await client.refresh(refreshToken)
-      await this.persistTokens(definition, tokenData, { expectedRefreshToken: refreshToken })
+      await this.persistTokens(definition, tokenData, client.sessionIssuer, { expectedRefreshToken: refreshToken })
       return { status: 'ok', accessToken: tokenData.access_token }
     } catch (error) {
       this.logger.error(`Failed to refresh ${definition.providerId} token`, describeOAuthError(error))

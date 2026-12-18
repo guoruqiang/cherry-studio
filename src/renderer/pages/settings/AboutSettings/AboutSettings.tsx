@@ -1,82 +1,43 @@
 import { useLocation, useNavigate, useSearch } from '@tanstack/react-router'
-import { debounce } from 'es-toolkit/compat'
-import {
-  ArrowUpRight,
-  BookOpen,
-  Building2,
-  ChevronRight,
-  Github,
-  Globe,
-  type LucideIcon,
-  MessageSquareText,
-  Rss,
-  Scale
-} from 'lucide-react'
+import { ArrowUpRight, BookOpen, Github, type LucideIcon, Play } from 'lucide-react'
 import type { FC } from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  Badge,
-  Button,
-  CircularProgress,
-  HelpTooltip,
-  ScrollArea,
-  SegmentedControl,
-  Switch,
-  Tooltip
-} from '@cherrystudio/ui'
-import { usePreference } from '@data/hooks/usePreference'
+import { Badge, Button } from '@cherrystudio/ui'
 import AppLogo from '@renderer/assets/images/logo.png'
 import { DoctorPopup } from '@renderer/components/doctor'
-import FeedbackDialog from '@renderer/components/feedback/FeedbackDialog'
 import LogoAvatar from '@renderer/components/icons/LogoAvatar'
 import {
   SettingDivider,
   SettingGroup,
   SettingRow,
-  SettingRowTitle,
   SettingsContentColumn,
   SettingsPageHeader,
   SettingTitle
 } from '@renderer/components/SettingsPrimitives'
-import { UpgradeReleaseNotes } from '@renderer/components/UpgradeReleaseNotes'
-import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
-import { useOpenReleaseNotes } from '@renderer/hooks/useOpenReleaseNotes'
 import { useTheme } from '@renderer/hooks/useTheme'
-import i18n from '@renderer/i18n/resolver'
 import { ipcApi } from '@renderer/ipc'
-import { toast } from '@renderer/services/toast'
 import { openExternalWebsite } from '@renderer/services/website'
 import { cn } from '@renderer/utils/style'
-import { UpgradeChannel } from '@shared/data/preference/preferenceTypes'
 import { DOCTOR_OPEN_QUERY_PARAM, type DoctorPanel } from '@shared/utils/doctor'
 
 import { settingsFlatDividerClassName, settingsFlatGroupClassName } from '../settingsStyles'
 
 const APP_LOGO_SIZE = 64
 
-const AboutSettings: FC = () => {
-  const [autoCheckUpdate, setAutoCheckUpdate] = usePreference('app.dist.auto_update.enabled')
-  const [testPlan, setTestPlan] = usePreference('app.dist.test_plan.enabled')
-  const [testChannel, setTestChannel] = usePreference('app.dist.test_plan.channel')
+const PROJECT_URL = 'https://github.com/guoruqiang/cherry-studio'
+const RELEASES_URL = `${PROJECT_URL}/releases`
+const TUTORIAL_URL = 'https://www.douyin.com/user/self?from_tab_name=main&modal_id=7569992777850992826'
 
+const AboutSettings: FC = () => {
   const [version, setVersion] = useState('')
-  const [isPortable, setIsPortable] = useState(false)
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const updateNotesId = useId()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { theme } = useTheme()
-  const showReleases = useOpenReleaseNotes()
   const location = useLocation()
   const navigate = useNavigate()
   const search: Partial<Record<typeof DOCTOR_OPEN_QUERY_PARAM, DoctorPanel>> = useSearch({ strict: false })
   const consumedDoctorPanelRef = useRef<DoctorPanel | undefined>(undefined)
-
-  const { appUpdateState, updateAppUpdateState, checkForUpdate } = useAppUpdateState(async (releaseInfo) => {
-    const { default: UpdateDialogPopup } = await import('@renderer/components/UpdateDialogPopup')
-    return UpdateDialogPopup.show({ releaseInfo })
-  })
 
   useEffect(() => {
     const initialPanel = search[DOCTOR_OPEN_QUERY_PARAM]
@@ -99,101 +60,14 @@ const AboutSettings: FC = () => {
     void DoctorPopup.show({ initialPanel, settingsLayout: true })
   }, [location.pathname, navigate, search])
 
-  const onCheckUpdate = debounce(checkForUpdate, 2000, { leading: true, trailing: false })
-
   const onOpenWebsite = (url: string) => {
     void openExternalWebsite(url)
   }
 
-  const showEnterprise = async () => {
-    onOpenWebsite(
-      i18n.language.startsWith('zh') ? 'https://enterprise.cherry-ai.com' : 'https://enterprise.cherryai.com/'
-    )
-  }
-
-  const showEditionsComparison = async () => {
-    onOpenWebsite(
-      i18n.language.startsWith('zh')
-        ? 'https://cherryai.com.cn/docs/zh-cn/contact-us/editions-comparison/'
-        : 'https://cherryai.com/docs/en/contact-us/editions-comparison/'
-    )
-  }
-
-  const currentChannelByVersion =
-    [
-      { pattern: `-${UpgradeChannel.BETA}.`, channel: UpgradeChannel.BETA },
-      { pattern: `-${UpgradeChannel.RC}.`, channel: UpgradeChannel.RC }
-    ].find(({ pattern }) => version.includes(pattern))?.channel || UpgradeChannel.LATEST
-
-  const handleTestChannelChange = async (value: UpgradeChannel) => {
-    if (testPlan && currentChannelByVersion !== UpgradeChannel.LATEST && value !== currentChannelByVersion) {
-      toast.warning(t('settings.general.test_plan.version_channel_not_match'))
-    }
-    void setTestChannel(value)
-    updateAppUpdateState({
-      available: false,
-      info: null,
-      downloaded: false,
-      checking: false,
-      downloading: false,
-      downloadProgress: 0
-    })
-  }
-
-  const getAvailableTestChannels = () => {
-    return [
-      {
-        tooltip: t('settings.general.test_plan.rc_version_tooltip'),
-        label: t('settings.general.test_plan.rc_version'),
-        value: UpgradeChannel.RC
-      },
-      {
-        tooltip: t('settings.general.test_plan.beta_version_tooltip'),
-        label: t('settings.general.test_plan.beta_version'),
-        value: UpgradeChannel.BETA
-      }
-    ]
-  }
-
-  const handleSetTestPlan = (value: boolean) => {
-    void setTestPlan(value)
-    updateAppUpdateState({
-      available: false,
-      info: null,
-      downloaded: false,
-      checking: false,
-      downloading: false,
-      downloadProgress: 0
-    })
-
-    if (value === true) {
-      void setTestChannel(getTestChannel())
-    }
-  }
-
-  const getTestChannel = () => {
-    if (testChannel === UpgradeChannel.LATEST) {
-      return UpgradeChannel.RC
-    }
-    return testChannel
-  }
-
   useEffect(() => {
-    void (async () => {
-      const appInfo = await ipcApi.request('app.get_info')
-      setVersion(appInfo.version)
-      setIsPortable(appInfo.isPortable)
-    })()
+    void ipcApi.request('app.get_info').then((info) => setVersion(info.version))
   }, [])
 
-  const onOpenDocs = () => {
-    const isChinese = i18n.language.startsWith('zh')
-    void openExternalWebsite(isChinese ? 'https://cherryai.com.cn/docs' : 'https://cherryai.com/docs')
-  }
-
-  const testChannels = getAvailableTestChannels()
-  const updateChannelLabel = t('settings.about.updateChannel')
-  const isUpdateReady = appUpdateState.available && appUpdateState.downloaded && !appUpdateState.downloading
   return (
     <SettingsContentColumn theme={theme}>
       <SettingsPageHeader title={t('settings.about.label')} className="sr-only" />
@@ -204,34 +78,24 @@ const AboutSettings: FC = () => {
               variant="ghost"
               size="icon"
               aria-label={t('settings.about.repository')}
-              onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio')}
+              onClick={() => onOpenWebsite(PROJECT_URL)}
               className="relative size-auto shrink-0 rounded-full p-0">
               <span aria-hidden="true">
-                {appUpdateState.downloading && appUpdateState.downloadProgress > 0 && (
-                  <div className="pointer-events-none absolute -top-0.5 -left-0.5">
-                    <CircularProgress
-                      value={appUpdateState.downloadProgress}
-                      size={APP_LOGO_SIZE + 4}
-                      strokeWidth={4}
-                      shape="round"
-                      className="stroke-transparent"
-                      progressClassName="stroke-success"
-                    />
-                  </div>
-                )}
                 <LogoAvatar logo={AppLogo} size={APP_LOGO_SIZE} shape="circle" alt="" />
               </span>
             </Button>
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2">
-                <span className="text-lg leading-6 font-semibold text-foreground">Cherry Studio</span>
+                <span className="text-lg leading-6 font-semibold text-foreground">
+                  {t('settings.about.nwafuer_name')}
+                </span>
                 {version && (
                   <Button
                     variant="ghost"
                     size="sm"
                     aria-label={`${t('settings.about.releases.title')} · v${version}`}
-                    onClick={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio/releases')}
+                    onClick={() => onOpenWebsite(RELEASES_URL)}
                     className="min-h-8 px-1">
                     <Badge className="rounded-md bg-muted px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                       v{version}
@@ -245,193 +109,41 @@ const AboutSettings: FC = () => {
         </SettingRow>
       </SettingGroup>
 
-      {(!isPortable || (appUpdateState.info && appUpdateState.available)) && (
-        <SettingGroup theme={theme} variant="plain" className={cn(settingsFlatGroupClassName, 'mt-6')}>
-          <SettingRow>
-            <SettingTitle role="heading" aria-level={2}>
-              {t('settings.about.updateSettings')}
-            </SettingTitle>
-            {!isPortable && (
-              <Button
-                size="sm"
-                variant={isUpdateReady ? 'default' : 'outline'}
-                loading={appUpdateState.checking}
-                onClick={onCheckUpdate}
-                disabled={appUpdateState.downloading}
-                className={cn(
-                  'ml-auto min-h-8 shrink-0',
-                  isUpdateReady &&
-                    'bg-success text-primary-foreground hover:bg-success/90 dark:bg-success dark:text-primary-foreground dark:hover:bg-success/90'
-                )}>
-                {appUpdateState.downloading
-                  ? t('settings.about.downloading')
-                  : appUpdateState.available
-                    ? t('settings.about.checkUpdate.available')
-                    : t('settings.about.checkUpdate.label')}
-              </Button>
-            )}
-          </SettingRow>
-          <SettingDivider className={settingsFlatDividerClassName} />
-          {appUpdateState.info && appUpdateState.available && (
-            <>
-              <div className="mt-3 space-y-2">
-                <SettingTitle id={updateNotesId} role="heading" aria-level={3}>
-                  {t('settings.about.updateNotes')}
-                </SettingTitle>
-                <ScrollArea
-                  className="max-h-96"
-                  contentProps={{ className: 'pe-3' }}
-                  viewportProps={{ role: 'region', 'aria-labelledby': updateNotesId, tabIndex: 0 }}>
-                  <UpgradeReleaseNotes releaseInfo={appUpdateState.info} showVersion />
-                </ScrollArea>
-              </div>
-              <SettingDivider className={settingsFlatDividerClassName} />
-            </>
-          )}
-          {!isPortable && (
-            <>
-              <SettingRow id="setting-about-auto-check-update" className="scroll-mt-6">
-                <SettingRowTitle>{t('settings.general.auto_check_update.title')}</SettingRowTitle>
-                <Switch
-                  className="ml-auto shrink-0"
-                  aria-label={t('settings.general.auto_check_update.title')}
-                  checked={autoCheckUpdate}
-                  onCheckedChange={setAutoCheckUpdate}
-                />
-              </SettingRow>
-              <SettingDivider className={settingsFlatDividerClassName} />
-              <SettingRow>
-                <SettingRowTitle>
-                  {t('settings.general.test_plan.title')}
-                  <HelpTooltip content={t('settings.general.test_plan.tooltip')} placement="right" />
-                </SettingRowTitle>
-                <Switch
-                  className="ml-auto shrink-0"
-                  aria-label={t('settings.general.test_plan.title')}
-                  checked={testPlan}
-                  onCheckedChange={handleSetTestPlan}
-                />
-              </SettingRow>
-              <SettingDivider className={settingsFlatDividerClassName} />
-              {testPlan && (
-                <>
-                  <SettingRow>
-                    <SettingRowTitle>{updateChannelLabel}</SettingRowTitle>
-                    <SegmentedControl<UpgradeChannel>
-                      aria-label={updateChannelLabel}
-                      className="ml-auto"
-                      value={getTestChannel()}
-                      onValueChange={handleTestChannelChange}
-                      options={testChannels.map((option) => ({
-                        value: option.value,
-                        label: (
-                          <Tooltip content={option.tooltip}>
-                            <span>{option.label}</span>
-                          </Tooltip>
-                        )
-                      }))}
-                      size="sm"
-                    />
-                  </SettingRow>
-                  <SettingDivider className={settingsFlatDividerClassName} />
-                </>
-              )}
-            </>
-          )}
-        </SettingGroup>
-      )}
-
-      <SettingGroup theme={theme} variant="plain" className={settingsFlatGroupClassName}>
-        <SettingTitle role="heading" aria-level={2}>
-          {t('common.help')}
-        </SettingTitle>
+      <SettingGroup theme={theme} variant="plain" className={cn(settingsFlatGroupClassName, 'mt-6')}>
+        <SettingRow id="setting-about-manual-update" className="scroll-mt-6">
+          <SettingTitle role="heading" aria-level={2}>
+            {t('settings.about.manual_update')}
+          </SettingTitle>
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => onOpenWebsite(RELEASES_URL)}>
+            {t('button.download')}
+          </Button>
+        </SettingRow>
         <SettingDivider className={settingsFlatDividerClassName} />
-        <AboutLinkRow icon={Rss} title={t('settings.about.releases.title')} onAction={showReleases} internal />
-        <AboutLinkRow icon={BookOpen} title={t('docs.title')} onAction={onOpenDocs} />
         <AboutLinkRow
-          icon={Globe}
-          title={t('settings.about.website.title')}
-          onAction={() =>
-            onOpenWebsite(i18n.language.startsWith('zh') ? 'https://cherryai.com.cn' : 'https://cherryai.com')
-          }
+          icon={BookOpen}
+          title={t('docs.title')}
+          url={i18n.language.startsWith('zh') ? 'https://cherryai.com.cn/docs' : 'https://cherryai.com/docs'}
         />
-        <AboutLinkRow
-          icon={Github}
-          title={t('settings.about.repository.title')}
-          onAction={() => onOpenWebsite('https://github.com/CherryHQ/cherry-studio')}
-        />
-        <AboutLinkRow icon={Building2} title={t('settings.about.enterprise.title')} onAction={showEnterprise} />
-        <AboutLinkRow icon={Scale} title={t('settings.about.editions.title')} onAction={showEditionsComparison} />
-        <AboutActionRow
-          icon={MessageSquareText}
-          title={t('settings.about.feedback.title')}
-          actionLabel={t('settings.about.feedback.button')}
-          onAction={() => setFeedbackOpen(true)}
-        />
+        <AboutLinkRow icon={Play} title={t('settings.about.video_tutorial')} url={TUTORIAL_URL} />
+        <AboutLinkRow icon={Github} title={t('settings.about.repository.title')} url={PROJECT_URL} />
       </SettingGroup>
-
-      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} settingsLayout />
     </SettingsContentColumn>
   )
 }
 
-function AboutLinkRow({
-  icon: Icon,
-  internal,
-  onAction,
-  title
-}: {
-  icon: LucideIcon
-  internal?: boolean
-  onAction: () => void | Promise<void>
-  title: string
-}) {
-  const EndIcon = internal ? ChevronRight : ArrowUpRight
+function AboutLinkRow({ icon: Icon, title, url }: { icon: LucideIcon; title: string; url: string }) {
   return (
     <>
       <Button
         variant="ghost"
         className="min-h-8 w-full cursor-pointer justify-between gap-3 px-0 text-start whitespace-normal hover:bg-transparent focus-visible:bg-transparent"
-        onClick={() => void onAction()}>
+        onClick={() => void openExternalWebsite(url)}>
         <span className="flex min-w-0 items-center gap-2.5 text-[13.5px] leading-5">
           <Icon aria-hidden="true" className="lucide-custom size-4 text-muted-foreground" />
           {title}
         </span>
-        <EndIcon aria-hidden="true" className="lucide-custom size-4 text-muted-foreground" />
+        <ArrowUpRight aria-hidden="true" className="lucide-custom size-4 text-muted-foreground" />
       </Button>
-      <SettingDivider className={settingsFlatDividerClassName} />
-    </>
-  )
-}
-
-function AboutActionRow({
-  actionLabel,
-  icon: Icon,
-  onAction,
-  title
-}: {
-  actionLabel: string
-  icon: LucideIcon
-  onAction: () => void | Promise<void>
-  title: string
-}) {
-  const titleId = useId()
-  return (
-    <>
-      <SettingRow>
-        <SettingRowTitle id={titleId} className="gap-2.5">
-          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-          {title}
-        </SettingRowTitle>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-describedby={titleId}
-          className="ml-auto min-h-8 border-border-subtle text-muted-foreground hover:text-foreground focus-visible:text-foreground"
-          onClick={() => void onAction()}>
-          {actionLabel}
-        </Button>
-      </SettingRow>
       <SettingDivider className={settingsFlatDividerClassName} />
     </>
   )

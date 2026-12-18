@@ -3,13 +3,16 @@ import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
 import { and, eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { assistantTable } from '@data/db/schemas/assistant'
 import { preferenceTable } from '@data/db/schemas/preference'
 import { userModelTable } from '@data/db/schemas/userModel'
 import { userProviderTable } from '@data/db/schemas/userProvider'
+import { seeders } from '@data/db/seeding/seederRegistry'
 import {
   CherryAiDefaultModelSeeder,
   DEFAULT_MODEL_PREFERENCE_KEYS
 } from '@data/db/seeding/seeders/cherryaiDefaultModelSeeder'
+import { SeedRunner } from '@data/db/seeding/SeedRunner'
 import { generateOrderKeyBetween } from '@data/services/utils/orderKey'
 import {
   CHERRY_CLOUD_PROVIDER_ID,
@@ -36,6 +39,121 @@ describe('CherryAiDefaultModelSeeder', () => {
       .limit(1)
     return preference?.value
   }
+
+  it('seeds a single NWAFUER chat model for the assistant, quick assistant, translation and topic naming', async () => {
+    const defaults = seeders.filter(({ name }) =>
+      ['presetProvider', 'cherryaiDefaultModel', 'defaultAssistant', 'preference'].includes(name)
+    )
+    new SeedRunner(dbh.db).runAll(defaults)
+
+    const provider = dbh.db.select().from(userProviderTable).where(eq(userProviderTable.providerId, 'cherryin')).get()
+    expect(provider).toMatchObject({
+      name: 'NWAFUER',
+      isEnabled: true,
+      apiKeys: [],
+      defaultChatEndpoint: 'openai-chat-completions',
+      endpointConfigs: {
+        'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' },
+        'openai-responses': { baseUrl: 'https://api.nwafu-ai.cn' },
+        'anthropic-messages': { baseUrl: 'https://api.nwafu-ai.cn' },
+        'google-generate-content': { baseUrl: 'https://api.nwafu-ai.cn' }
+      }
+    })
+    expect(
+      dbh.db.select().from(userProviderTable).where(eq(userProviderTable.providerId, 'cherryai')).get()
+    ).toBeUndefined()
+    expect(dbh.db.select().from(userModelTable).all()).toMatchObject([
+      { id: 'cherryin::deepseek-chat', isEnabled: true, endpointTypes: ['openai-chat-completions'] }
+    ])
+    expect(dbh.db.select().from(assistantTable).get()?.modelId).toBe('cherryin::deepseek-chat')
+    for (const key of ['chat.default_model_id', 'feature.quick_assistant.model_id', 'feature.translate.model_id']) {
+      expect(await readPreferenceValue(key)).toBe('cherryin::deepseek-chat')
+    }
+  })
+
+  it('keeps the original provider list on an existing installation even with an unused CherryIN row', () => {
+    new SeedRunner(dbh.db).runAll(seeders.filter(({ name }) => name === 'presetProvider'))
+    new CherryAiDefaultModelSeeder().run(dbh.db)
+    expect(
+      dbh.db.select().from(userProviderTable).where(eq(userProviderTable.providerId, 'cherryin')).get()
+    ).toMatchObject({ name: 'CherryIN', isEnabled: false, endpointConfigs: null })
+  })
+
+  it('does not create dangling default references for imported custom models', async () => {
+    new SeedRunner(dbh.db).runAll(
+      seeders.filter(({ name }) => ['presetProvider', 'cherryaiDefaultModel'].includes(name))
+    )
+    dbh.db.delete(preferenceTable).run()
+    dbh.db.update(userModelTable).set({ id: 'cherryin::custom', modelId: 'custom' }).run()
+    new CherryAiDefaultModelSeeder().run(dbh.db)
+    expect(await readPreferenceValue('chat.default_model_id')).toBeUndefined()
+    expect(dbh.db.select().from(userModelTable).all()).toMatchObject([{ id: 'cherryin::custom' }])
+  })
+
+  it.each([
+    { apiKeys: [{ id: 'existing', key: 'legacy-key', isEnabled: false }] },
+    { endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://custom.example' } } },
+    { name: 'My CherryIN' },
+    { isEnabled: true }
+  ])('leaves configured CherryIN accounts and preferences intact on upgrade (%o)', async (overrides) => {
+    const [existing] = dbh.db
+      .insert(userProviderTable)
+      .values({
+        providerId: 'cherryin',
+        presetProviderId: 'cherryin',
+        name: 'CherryIN',
+        orderKey: 'a0',
+        ...overrides
+      })
+      .returning()
+      .all()
+    dbh.db.insert(preferenceTable).values({ key: 'feature.translate.model_id', value: 'custom::translate' }).run()
+
+    new CherryAiDefaultModelSeeder().run(dbh.db)
+
+    expect(dbh.db.select().from(userProviderTable).where(eq(userProviderTable.providerId, 'cherryin')).get()).toEqual(
+      existing
+    )
+    expect(dbh.db.select().from(userModelTable).where(eq(userModelTable.providerId, 'cherryin')).all()).toEqual([])
+    expect(await readPreferenceValue('feature.translate.model_id')).toBe('custom::translate')
+  })
+
+  it('preserves NWAFUER credentials, disabled models and existing preferences on re-run', async () => {
+    dbh.db
+      .insert(userProviderTable)
+      .values({
+        providerId: 'cherryin',
+        presetProviderId: 'cherryin',
+        name: 'CherryIN',
+        orderKey: 'a0'
+      })
+      .run()
+    const seed = new CherryAiDefaultModelSeeder()
+    seed.run(dbh.db)
+    dbh.db
+      .update(userProviderTable)
+      .set({
+        name: 'My NWAFUER',
+        apiKeys: [{ id: 'mine', key: 'custom-key', isEnabled: true }]
+      })
+      .where(eq(userProviderTable.providerId, 'cherryin'))
+      .run()
+    dbh.db.update(userModelTable).set({ isEnabled: false, name: 'My default' }).run()
+    dbh.db
+      .update(preferenceTable)
+      .set({ value: 'custom::translate' })
+      .where(eq(preferenceTable.key, 'feature.translate.model_id'))
+      .run()
+
+    seed.run(dbh.db)
+
+    const provider = dbh.db.select().from(userProviderTable).where(eq(userProviderTable.providerId, 'cherryin')).get()
+    expect(provider).toMatchObject({ name: 'My NWAFUER', apiKeys: [{ key: 'custom-key' }] })
+    expect(dbh.db.select().from(userModelTable).all()).toMatchObject([
+      { id: 'cherryin::deepseek-chat', isEnabled: false, name: 'My default' }
+    ])
+    expect(await readPreferenceValue('feature.translate.model_id')).toBe('custom::translate')
+  })
 
   it('seeds branded CherryAI providers, Qwen model, and missing default model preferences', async () => {
     new CherryAiDefaultModelSeeder().run(dbh.db)

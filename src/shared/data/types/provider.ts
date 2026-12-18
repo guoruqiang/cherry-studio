@@ -87,6 +87,8 @@ const AuthConfigApiKey = z.object({
 const AuthConfigOAuth = z.object({
   type: z.literal('oauth'),
   clientId: z.string(),
+  /** Distinguishes sessions sharing a provider ID. Legacy CherryIN sessions have no issuer. */
+  issuer: z.string().optional(),
   refreshToken: z.string().optional(),
   accessToken: z.string().optional(),
   expiresAt: z.number().optional(),

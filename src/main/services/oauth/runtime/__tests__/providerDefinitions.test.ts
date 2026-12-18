@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const providerMock = vi.hoisted(() => ({ getByProviderId: vi.fn(() => ({ id: 'cherryin', endpointConfigs: {} })) }))
+vi.mock('@data/services/ProviderService', () => ({ providerService: providerMock }))
+
 vi.mock('electron', () => ({
   net: {
     fetch: vi.fn()
@@ -127,6 +130,26 @@ describe('CherryIN HTTP callback contract', () => {
     await expect(client.exchangeCode('test-code', request.codeVerifier)).resolves.toMatchObject({
       access_token: 'test-token'
     })
+  })
+
+  it('pins both NWAFUER origins and rejects suffix matches and insecure hosts', () => {
+    providerMock.getByProviderId.mockReturnValue({
+      id: 'cherryin',
+      endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } }
+    })
+    try {
+      const client = cherryInOAuthProvider.createClient({ apiHost: 'https://api.nwafu-ai.cn' })
+      expect(new URL(client.createAuthorizationRequest().authUrl).origin).toBe('https://gpt.nwafu-ai.cn')
+      for (const apiHost of [
+        'https://api.nwafu-ai.cn.evil.example',
+        'http://api.nwafu-ai.cn',
+        'https://open.cherryin.ai'
+      ]) {
+        expect(() => cherryInOAuthProvider.createClient({ apiHost })).toThrow(/Unauthorized/)
+      }
+    } finally {
+      providerMock.getByProviderId.mockReturnValue({ id: 'cherryin', endpointConfigs: {} })
+    }
   })
 
   it('rejects an untrusted authorization host before opening a browser', () => {

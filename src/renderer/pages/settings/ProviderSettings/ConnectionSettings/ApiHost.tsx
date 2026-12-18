@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { useProvider, useProviderMutations, useProviderPreset } from '@renderer/hooks/useProvider'
+import { isNwafuerProvider, NWAFUER_API_BASE_URL } from '@shared/data/presets/nwafuer'
 import { ENDPOINT_TYPE } from '@shared/data/types/model'
 import { getProviderHostTopology } from '@shared/utils/providerTopology'
 
@@ -8,6 +10,7 @@ import { useProviderEndpointActions } from '../hooks/providerSetting/useProvider
 import { useProviderEndpoints } from '../hooks/providerSetting/useProviderEndpoints'
 import { useProviderHostPreview } from '../hooks/providerSetting/useProviderHostPreview'
 import { useProviderMeta } from '../hooks/providerSetting/useProviderMeta'
+import ProviderField from '../primitives/ProviderField'
 import { AnthropicApiHostField, ApiHostField, ApiHostSection, AzureApiVersionField } from './ApiHostFields'
 import ProviderCustomHeaderDrawer from './ProviderCustomHeaderDrawer'
 
@@ -19,6 +22,7 @@ interface ApiHostProps {
 }
 
 export default function ApiHost({ providerId, onRequestModelPullGuide }: ApiHostProps) {
+  const { t } = useTranslation()
   const { provider } = useProvider(providerId)
   const { updateProvider } = useProviderMutations(providerId)
   const [customHeaderOpen, setCustomHeaderOpen] = useState(false)
@@ -76,6 +80,16 @@ export default function ApiHost({ providerId, onRequestModelPullGuide }: ApiHost
 
   if (!provider) {
     return null
+  }
+
+  if (isNwafuerProvider(provider)) {
+    return (
+      <ApiHostSection id="setting-provider-api-host">
+        <ProviderField title={t('settings.provider.api_host')}>
+          <span className="select-text font-mono text-sm">{NWAFUER_API_BASE_URL}</span>
+        </ProviderField>
+      </ApiHostSection>
+    )
   }
 
   if (!meta.isConnectionFieldVisible) {

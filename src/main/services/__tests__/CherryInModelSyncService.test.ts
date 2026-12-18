@@ -72,6 +72,29 @@ describe('CherryInModelSyncService', () => {
     vi.useRealTimers()
   })
 
+  it('keeps the NWAFUER default on chat completions while refreshing other model endpoints', async () => {
+    seedProvider()
+    dbh.db
+      .update(userProviderTable)
+      .set({
+        endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } }
+      })
+      .run()
+    seedModel('deepseek-chat')
+    seedModel()
+    vi.mocked(listModels).mockResolvedValue({
+      models: [
+        { apiModelId: 'deepseek-chat', endpointTypes: ['openai-responses'] },
+        { apiModelId: 'test-model', endpointTypes: ['openai-responses'] }
+      ]
+    })
+
+    await service.check()
+
+    expect(storedModel('deepseek-chat').endpointTypes).toEqual(['openai-chat-completions'])
+    expect(storedModel().endpointTypes).toEqual(['openai-responses'])
+  })
+
   it('refreshes only existing model endpoints, preserving model identity and settings', async () => {
     seedProvider()
     seedModel()

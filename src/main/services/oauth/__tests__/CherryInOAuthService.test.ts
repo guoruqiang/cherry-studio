@@ -21,6 +21,9 @@ vi.mock('@application', async () => {
   return result
 })
 
+const providerMock = vi.hoisted(() => ({ getByProviderId: vi.fn(() => ({ id: 'cherryin', endpointConfigs: {} })) }))
+vi.mock('@data/services/ProviderService', () => ({ providerService: providerMock }))
+
 vi.mock('electron', () => ({
   net: {
     fetch: netMocks.fetch

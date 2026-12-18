@@ -143,14 +143,14 @@ describe('UserAccountPanel', () => {
     renderAccount(<UserAccountPanel />)
 
     const header = screen.getByRole('menuitem', { name: '用户名' })
-    expect(within(header).getByText('个人信息')).toBeVisible()
+    expect(within(header).getByText('西农er')).toBeVisible()
     await act(async () =>
       pendingStatus.resolve({ ok: true, data: receiptFor({ phase: 'signed-out', accountId: null, displayName: null }) })
     )
 
     expect(await screen.findByRole('menuitem', { name: /去订阅/ })).toBeEnabled()
     expect(screen.queryByRole('menuitem', { name: '登录' })).not.toBeInTheDocument()
-    expect(within(header).getByText('个人信息')).toBeVisible()
+    expect(within(header).getByText('西农er')).toBeVisible()
     expect(within(header).queryByText('Cherry Cloud')).not.toBeInTheDocument()
   })
 
@@ -160,7 +160,7 @@ describe('UserAccountPanel', () => {
 
     await screen.findByRole('menuitem', { name: '重试' })
     const header = screen.getByRole('menuitem', { name: '用户名' })
-    expect(within(header).getByText('个人信息')).toBeVisible()
+    expect(within(header).getByText('西农er')).toBeVisible()
     expect(within(header).getByRole('alert')).toBeVisible()
   })
 
@@ -169,7 +169,7 @@ describe('UserAccountPanel', () => {
     renderAccount(<UserAccountPanel />)
 
     expect(await screen.findByText('已登录')).toBeVisible()
-    expect(within(screen.getByRole('menuitem', { name: '用户名' })).getByText('个人信息')).toBeVisible()
+    expect(within(screen.getByRole('menuitem', { name: '用户名' })).getByText('西农er')).toBeVisible()
   })
 
   it('prefers the local nickname and shows the cloud identity separately', async () => {
@@ -230,7 +230,7 @@ describe('UserAccountPanel', () => {
 
     expect(await screen.findByText('c***@cherry-ai.com')).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '用户名' })).toHaveTextContent('c***@cherry-ai.com')
-    expect(within(screen.getByRole('menuitem', { name: '用户名' })).getByText('个人信息')).toBeVisible()
+    expect(within(screen.getByRole('menuitem', { name: '用户名' })).getByText('西农er')).toBeVisible()
     expect(screen.getAllByText('c***@cherry-ai.com')).toHaveLength(1)
     expect(screen.queryByText('输入您的姓名')).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: '退出登录' })).not.toBeInTheDocument()

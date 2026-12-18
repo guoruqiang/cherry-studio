@@ -3,7 +3,9 @@ import { app } from 'electron'
 
 import { assistantTable } from '@data/db/schemas/assistant'
 import { messageTable } from '@data/db/schemas/message'
+import { preferenceTable } from '@data/db/schemas/preference'
 import { topicTable } from '@data/db/schemas/topic'
+import { userModelTable } from '@data/db/schemas/userModel'
 import { messageService } from '@data/services/MessageService'
 import { insertWithOrderKey } from '@data/services/utils/orderKey'
 import { DEFAULT_ASSISTANT_SEED, getDefaultAssistantNameForLocale } from '@shared/data/presets/defaultAssistant'
@@ -32,8 +34,23 @@ export class DefaultAssistantSeeder implements ISeeder {
         return
       }
 
+      const preference = tx
+        .select({ value: preferenceTable.value })
+        .from(preferenceTable)
+        .where(and(eq(preferenceTable.scope, 'default'), eq(preferenceTable.key, 'chat.default_model_id')))
+        .get()
+      const model =
+        typeof preference?.value === 'string'
+          ? tx
+              .select({ id: userModelTable.id })
+              .from(userModelTable)
+              .where(eq(userModelTable.id, preference.value))
+              .get()
+          : undefined
+
       const insertValues = {
         ...DEFAULT_ASSISTANT_SEED,
+        modelId: model?.id ?? null,
         name: getDefaultAssistantNameForLocale(this.getPreferredSystemLanguage()),
         settings: { ...DEFAULT_ASSISTANT_SEED.settings }
       } satisfies Omit<typeof assistantTable.$inferInsert, 'orderKey'>

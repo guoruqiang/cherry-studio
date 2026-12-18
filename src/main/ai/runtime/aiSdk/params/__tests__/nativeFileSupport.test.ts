@@ -7,6 +7,22 @@ import { makeProvider } from '../../../../__tests__/fixtures/provider'
 import { resolveNativeFileSupport } from '../nativeFileSupport'
 
 describe('resolveNativeFileSupport', () => {
+  it('sends extracted PDF text to NWAFUER Claude even with the native Anthropic converter', () => {
+    const provider = makeProvider({
+      id: 'cherryin',
+      defaultChatEndpoint: ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS,
+      endpointConfigs: { [ENDPOINT_TYPE.OPENAI_CHAT_COMPLETIONS]: { baseUrl: 'https://api.nwafu-ai.cn' } }
+    })
+    const model = makeModel({ apiModelId: 'claude-sonnet-4-5', providerId: 'cherryin' })
+    const routing = {
+      aiSdkProviderId: 'anthropic',
+      runtimeProviderId: 'anthropic',
+      endpointType: ENDPOINT_TYPE.ANTHROPIC_MESSAGES
+    } as const
+    expect(resolveNativeFileSupport(provider, model, routing).pdf).toBe(false)
+    expect(resolveNativeFileSupport(makeProvider({ id: 'anthropic' }), model, routing).pdf).toBe(true)
+  })
+
   it.each(['aihubmix', 'custom-aihubmix'])('preserves Astra audio but gates video for %s', (id) => {
     const result = resolveNativeFileSupport(
       makeProvider({ id, presetProviderId: 'aihubmix' }),

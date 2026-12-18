@@ -103,6 +103,7 @@ vi.mock('@renderer/ipc', () => {
 
 vi.mock('@renderer/hooks/useProvider', () => ({
   useProvider: () => ({
+    provider: enabledProvidersMock.find((item) => item.id === 'cherryin'),
     addApiKey: addApiKeyMock,
     updateProvider: updateProviderMock
   }),
@@ -218,6 +219,43 @@ describe('OnboardingPage', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('offers NWAFUER login or manual entry and requires a key before accepting the seeded models', async () => {
+    const account = {
+      id: 'cherryin',
+      isEnabled: true,
+      endpointConfigs: { 'openai-chat-completions': { baseUrl: 'https://api.nwafu-ai.cn' } },
+      apiKeys: [] as { isEnabled: boolean }[]
+    }
+    enabledProvidersMock.splice(0, enabledProvidersMock.length, account)
+    enabledModelsMock.splice(0, enabledModelsMock.length, {
+      id: 'cherryin::deepseek-chat',
+      providerId: 'cherryin',
+      isEnabled: true,
+      capabilities: []
+    })
+    oauthWithCherryInMock.mockResolvedValueOnce('')
+    const user = userEvent.setup()
+    const view = render(<OnboardingPage />)
+    await user.click(screen.getByRole('button', { name: 'onboarding.welcome.login_cherryin_nwafuer' }))
+    expect(oauthWithCherryInMock).toHaveBeenCalledWith(expect.any(Function), { oauthServer: 'https://gpt.nwafu-ai.cn' })
+    await user.click(await screen.findByRole('button', { name: 'settings.provider.get_api_key' }))
+    expect(cloudMocks.ipcRequest).toHaveBeenCalledWith(
+      'system.shell.open_external_website',
+      'https://gpt.nwafu-ai.cn/console/token'
+    )
+    await user.click(screen.getByRole('button', { name: 'onboarding.welcome.other_provider_nwafuer' }))
+    const next = screen.getByRole('button', { name: 'onboarding.provider_setup.next' })
+    await user.click(next)
+    expect(screen.queryByTestId('model-settings')).not.toBeInTheDocument()
+    account.apiKeys.push({ isEnabled: true })
+    view.rerender(<OnboardingPage />)
+    await user.click(next)
+    expect(screen.getByTestId('model-settings')).toBeVisible()
+    const modelFilter = modelSettingsPropsMock.mock.calls.at(-1)?.[0].modelFilter
+    expect(modelFilter({ providerId: 'openai', capabilities: [] })).toBe(true)
+    expect(modelFilter({ providerId: 'cherryin', capabilities: [] })).toBe(true)
   })
 
   it('shows provider setup when choosing another provider', async () => {
