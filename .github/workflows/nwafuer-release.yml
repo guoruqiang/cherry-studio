@@ -1,0 +1,194 @@
+name: NWAFUER release
+run-name: NWAFUER ${{ inputs.tag || github.ref_name }} · ${{ inputs.platform || 'all' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag for main (e.g. v2.2.8)
+        required: true
+        type: string
+      platform:
+        description: Desktop platforms
+        type: choice
+        required: true
+        default: all
+        options: [all, windows, mac, linux]
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nwafuer-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  NODE_OPTIONS: --max-old-space-size=8192
+
+jobs:
+  bundle:
+    if: github.repository == 'guoruqiang/cherry-studio'
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.source.outputs.targets }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Select the exact source and build targets
+        id: source
+        env:
+          PLATFORM: ${{ inputs.platform || 'all' }}
+        run: |
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Expected a version tag such as v2.2.8 or v2.2.8-rc.1"
+            exit 1
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          targets=$(node scripts/release/targets.js "$PLATFORM" | jq -ce 'unique_by(.platform) | map({platform, os})')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v5
+      - run: pnpm install --frozen-lockfile
+      - name: Build the shared application bundle
+        run: |
+          npm version "${TAG#v}" --no-git-tag-version --allow-same-version --ignore-scripts
+          pnpm typecheck
+          pnpm run build:release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nwafuer-js
+          path: |
+            out/
+            release-bundle.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  package:
+    needs: bundle
+    runs-on: ${{ matrix.target.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.bundle.outputs.targets) }}
+    env:
+      PLATFORM: ${{ matrix.target.platform }}
+      RELEASE_SHA: ${{ needs.bundle.outputs.sha }}
+      ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bundle.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v5
+      - if: matrix.target.platform == 'mac'
+        run: brew install python-setuptools
+      - if: matrix.target.platform == 'linux'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - if: matrix.target.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm libglib2.0-dev libgdk-pixbuf-2.0-dev libevdev-dev libxtst-dev libx11-dev libxfixes-dev libwayland-dev
+      - name: Prepare packaging dependencies
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @cherrystudio/agent-behavior... --filter @cherrystudio/agent-runtime-claude-code... --filter @cherrystudio/agent-runtime-pi-durable... --filter @cherrystudio/sandbox... run build
+          npm version "${TAG#v}" --no-git-tag-version --allow-same-version --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: nwafuer-js
+      - name: Verify shared bundle
+        run: node scripts/release/js-bundle.js verify
+      - name: Build both architectures together for a single platform update manifest
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          case "$PLATFORM" in
+            windows) pnpm exec electron-builder --win --x64 --arm64 --publish never ;;
+            mac) pnpm exec electron-builder --mac --arm64 --x64 --publish never -c.mac.identity=null -c.mac.hardenedRuntime=false ;;
+            linux) pnpm exec electron-builder --linux --x64 --arm64 --publish never ;;
+            *) exit 1 ;;
+          esac
+      - name: Check installers and update manifests
+        run: |
+          node <<'NODE'
+          const { validateReleaseArtifacts } = require('./scripts/release/validate-release-artifacts')
+          validateReleaseArtifacts({
+            distDirectory: 'dist',
+            platform: process.env.PLATFORM,
+            productName: 'Cherry Studio',
+            version: require('./package.json').version
+          })
+          NODE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nwafuer-installer-${{ matrix.target.platform }}
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.snap
+            dist/*.deb
+            dist/*.rpm
+            dist/*.tar.gz
+            dist/latest*.yml
+            dist/rc*.yml
+            dist/beta*.yml
+            dist/*.blockmap
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft:
+    needs: [bundle, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: nwafuer-installer-*
+          path: installers
+      - name: Check downloaded platforms and reject published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGETS: ${{ needs.bundle.outputs.targets }}
+        run: |
+          for platform in $(jq -r '.[].platform' <<< "$TARGETS"); do
+            test -d "installers/nwafuer-installer-$platform" || exit 1
+          done
+          releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft)
+          if jq -e --arg tag "$TAG" 'any(.[]; .tagName == $tag and .isDraft == false)' <<< "$releases" >/dev/null; then
+            echo "::error::A published release already exists for $TAG"
+            exit 1
+          fi
+      - name: Create or supplement the draft for this version
+        uses: ncipollo/release-action@v1
+        with:
+          allowUpdates: true
+          artifactErrorsFailBuild: true
+          artifacts: "installers/nwafuer-installer-*/*"
+          commit: ${{ needs.bundle.outputs.sha }}
+          draft: true
+          makeLatest: false
+          replacesArtifacts: true
+          tag: ${{ env.TAG }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          updateOnlyUnreleased: true
