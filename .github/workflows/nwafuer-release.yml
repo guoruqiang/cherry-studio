@@ -13,7 +13,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, windows, mac, linux]
+        options: [all, windows, mac, linux, mac-x64, mac-arm64]
   push:
     tags: ["v*.*.*"]
 
@@ -50,18 +50,33 @@ jobs:
             exit 1
           fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          targets=$(node scripts/release/targets.js "$PLATFORM" | jq -ce 'unique_by(.platform) | map({platform, os})')
+          targets=$(node scripts/release/targets.js all --preview | jq -ce --arg selected "$PLATFORM" '
+            map(select(
+              (.platform == "windows" and .arch == "x64") or
+              (.platform == "linux" and .arch == "x64") or
+              (.platform == "mac" and (.arch == "x64" or .arch == "arm64"))
+            ))
+            | map(if .platform == "mac" and .arch == "x64" then .os = "macos-26-intel" else . end)
+            | map(select($selected == "all" or $selected == .platform or $selected == (.platform + "-" + .arch)))
+            | select(length > 0)
+          ')
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v5
       - run: pnpm install --frozen-lockfile
-      - name: Build the shared application bundle
+      - name: Set release version and check types
         run: |
           npm version "${TAG#v}" --no-git-tag-version --allow-same-version --ignore-scripts
           pnpm typecheck
-          pnpm run build:release
+      - name: Build the shared application bundle
+        env:
+          MAIN_VITE_CHERRYAI_CLIENT_SECRET: ${{ secrets.MAIN_VITE_CHERRYAI_CLIENT_SECRET }}
+          MAIN_VITE_MINERU_API_KEY: ${{ secrets.MAIN_VITE_MINERU_API_KEY }}
+          RENDERER_VITE_AIHUBMIX_SECRET: ${{ secrets.RENDERER_VITE_AIHUBMIX_SECRET }}
+          RENDERER_VITE_PPIO_APP_SECRET: ${{ secrets.RENDERER_VITE_PPIO_APP_SECRET }}
+        run: pnpm run build:release
       - uses: actions/upload-artifact@v7
         with:
           name: nwafuer-js
@@ -73,6 +88,7 @@ jobs:
           retention-days: 2
 
   package:
+    name: Package ${{ matrix.target.platform }} ${{ matrix.target.arch }}
     needs: bundle
     runs-on: ${{ matrix.target.os }}
     strategy:
@@ -81,6 +97,7 @@ jobs:
         target: ${{ fromJSON(needs.bundle.outputs.targets) }}
     env:
       PLATFORM: ${{ matrix.target.platform }}
+      ARCH: ${{ matrix.target.arch }}
       RELEASE_SHA: ${{ needs.bundle.outputs.sha }}
       ELECTRON_BUILDER_COMPRESSION_LEVEL: "5"
     defaults:
@@ -98,10 +115,6 @@ jobs:
       - if: matrix.target.platform == 'mac'
         run: brew install python-setuptools
       - if: matrix.target.platform == 'linux'
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-      - if: matrix.target.platform == 'linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm libglib2.0-dev libgdk-pixbuf-2.0-dev libevdev-dev libxtst-dev libx11-dev libxfixes-dev libwayland-dev
@@ -115,16 +128,53 @@ jobs:
           name: nwafuer-js
       - name: Verify shared bundle
         run: node scripts/release/js-bundle.js verify
-      - name: Build both architectures together for a single platform update manifest
+      - name: Locate bundled tools
+        id: tools
+        run: node scripts/release/prepare-tools.js cache-info "$PLATFORM" "$ARCH" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.tools.outputs.path }}
+          key: ${{ steps.tools.outputs.key }}
+          restore-keys: ${{ steps.tools.outputs.prefix }}
+      - name: Prepare and verify bundled tools
+        env:
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+        run: node scripts/release/prepare-tools.js prepare "$PLATFORM" "$ARCH"
+      - name: Cache Electron and native dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            .cache/electron-native
+          key: nwafuer-electron-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target.arch }}-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
+          restore-keys: nwafuer-electron-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target.arch }}-
+      - name: Build installer and retry interrupted downloads
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CHERRY_BINARY_CACHE: ${{ steps.tools.outputs.root }}
+          CHERRY_ELECTRON_NATIVE_CACHE: ${{ github.workspace }}/.cache/electron-native
         run: |
-          case "$PLATFORM" in
-            windows) pnpm exec electron-builder --win --x64 --arm64 --publish never ;;
-            mac) pnpm exec electron-builder --mac --arm64 --x64 --publish never -c.mac.identity=null -c.mac.hardenedRuntime=false ;;
-            linux) pnpm exec electron-builder --linux --x64 --arm64 --publish never ;;
+          case "$PLATFORM-$ARCH" in
+            windows-x64) args=(--win --x64) ;;
+            mac-x64|mac-arm64) args=(--mac "--$ARCH" -c.mac.identity=null -c.mac.hardenedRuntime=false) ;;
+            linux-x64) args=(--linux --x64) ;;
             *) exit 1 ;;
           esac
+          for attempt in 1 2 3; do
+            if pnpm exec electron-builder "${args[@]}" --publish never 2>&1 | tee package.log; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eiq 'aborted pending request|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|ERR_NETWORK|connection reset|unexpected EOF|HTTP (429|5[0-9]{2})' package.log; then
+              exit 1
+            fi
+            echo "::warning::Interrupted download, retrying $PLATFORM-$ARCH"
+            sleep "$((attempt * 15))"
+          done
       - name: Check installers and update manifests
         run: |
           node <<'NODE'
@@ -132,13 +182,15 @@ jobs:
           validateReleaseArtifacts({
             distDirectory: 'dist',
             platform: process.env.PLATFORM,
+            architecture: process.env.ARCH,
             productName: 'Cherry Studio',
             version: require('./package.json').version
           })
           NODE
       - uses: actions/upload-artifact@v7
         with:
-          name: nwafuer-installer-${{ matrix.target.platform }}
+          name: nwafuer-installer-${{ matrix.target.platform }}-${{ matrix.target.arch }}
+          overwrite: true
           path: |
             dist/*.exe
             dist/*.zip
@@ -158,6 +210,7 @@ jobs:
 
   draft:
     needs: [bundle, package]
+    if: always() && needs.bundle.result == 'success' && !cancelled()
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -166,14 +219,58 @@ jobs:
         with:
           pattern: nwafuer-installer-*
           path: installers
-      - name: Check downloaded platforms and reject published releases
+      - name: Collect successful targets
+        id: collect
         env:
-          GH_TOKEN: ${{ github.token }}
           TARGETS: ${{ needs.bundle.outputs.targets }}
         run: |
-          for platform in $(jq -r '.[].platform' <<< "$TARGETS"); do
-            test -d "installers/nwafuer-installer-$platform" || exit 1
+          count=0
+          for target in $(jq -r '.[] | .platform + "-" + .arch' <<< "$TARGETS"); do
+            if [[ -d "installers/nwafuer-installer-$target" ]]; then
+              count=$((count + 1))
+            else
+              echo "::warning::Missing $target. Re-run the failed job to supplement this draft."
+            fi
           done
+          if [[ "$count" == 0 ]]; then
+            echo "::error::No installers available"
+            exit 1
+          fi
+          shopt -s nullglob
+          manifests=(installers/nwafuer-installer-mac-*/*-mac.yml)
+          if [[ ${#manifests[@]} == 2 ]]; then
+            echo "merge_mac=true" >> "$GITHUB_OUTPUT"
+          elif [[ ${#manifests[@]} == 1 ]]; then
+            # Never replace a combined manifest with a single architecture.
+            mv "${manifests[0]}" "$RUNNER_TEMP/"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.collect.outputs.merge_mac == 'true'
+        with:
+          ref: ${{ needs.bundle.outputs.sha }}
+          path: release-source
+          sparse-checkout: scripts/release
+          persist-credentials: false
+      - name: Merge macOS manifests without overwriting either architecture
+        if: steps.collect.outputs.merge_mac == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/release-tools" --ignore-scripts --no-audit --no-fund yaml@2.8.2 zod@4.6.6 semver@7.7.1
+          export NODE_PATH="$RUNNER_TEMP/release-tools/node_modules"
+          node <<'NODE'
+          const fs = require('node:fs')
+          const { mergeMacManifests } = require('./release-source/scripts/release/merge-mac-manifests')
+          const version = process.env.TAG.slice(1)
+          const dirs = ['x64', 'arm64'].map(arch => 'installers/nwafuer-installer-mac-' + arch)
+          const paths = dirs.map(dir => dir + '/' + fs.readdirSync(dir).find(name => name.endsWith('-mac.yml')))
+          const merged = mergeMacManifests({ version, manifests: paths.map(file => fs.readFileSync(file, 'utf8')) })
+          if (!paths.every(file => file.endsWith('/' + merged.file))) throw new Error('Unexpected manifest channel')
+          fs.writeFileSync(paths[0], merged.contents)
+          fs.unlinkSync(paths[1])
+          NODE
+      - name: Reject published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName,isDraft)
           if jq -e --arg tag "$TAG" 'any(.[]; .tagName == $tag and .isDraft == false)' <<< "$releases" >/dev/null; then
             echo "::error::A published release already exists for $TAG"
