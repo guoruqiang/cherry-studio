@@ -190,7 +190,7 @@ jobs:
           if [[ "$cpu" == x64 ]]; then cpu=x86_64; fi
           for binary in "$app/Contents/MacOS/$executable" "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework"; do
             lipo -archs "$binary"
-            lipo -verify_arch "$cpu" "$binary"
+            lipo "$binary" -verify_arch "$cpu"
           done
       - name: Check installers and update manifests
         run: |
